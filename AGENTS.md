@@ -117,6 +117,7 @@ This is `bright-builds-llc/bitaxe-esp-miner-c`: upstream's firmware plus the own
 - **Start readiness (2026-11-03):** a Start reports running only after first work, up to 25 s, where Rust reports it once a pool authorizes.
 - **Reference firmware (2026-11-03):** a reference image embeds the owner's public trust and signed capabilities. Only the owner signs, and agents never use the owner's private keys.
 - **Upstream fonts (2026-11-20):** ship Nippo (the web UI) and Angel Wish (the display's logo) as upstream does, as a known risk, although their terms may not allow redistribution. Revisit with `task-upstream-font-licences`; see `reference/README.md`.
+- **Upstream merge defaults (2026-11-28):** while a lease is active there is no fallback pool, a lease reads its work and shares from the primary pool's session, a lease's start and hand-back reset every pool's session, and both SV2 certificate-date checks stay, the fork's first. The port of `3a531c1` took these without the owner, who accepted them once both boards had run them. See `docs/project/upstream-merge-3a531c1.md`.
 
 ### Sync Policy
 - Put extensions in new components, such as `components/bwg_worker`, with narrow hooks in upstream files.

@@ -8,7 +8,7 @@ Branch `sync-upstream-20261126` merges `upstream/master` at `3a531c1` into the f
 
 Pool state moved into per-pool sessions (`main/pool.h`), protocols sit behind a driver registry, and primary and fallback pools run as concurrent tasks. `stratum_request_reconnect()`, `SYSTEM_reset_pool_session` and the module-wide work and share counters are gone.
 
-The fork's port, with defaults taken without the owner:
+The fork's port, with defaults taken without the owner. On 2026-11-28, after both boards had run them, the owner accepted the start and hand-back reset, the lease's readiness and shares, and the fallback rule:
 
 - **Start and hand-back:** a lease's start and its return to local mining call `stratum_notify_pool_selection_changed`. It resets every pool's session, clears the pool failures and wakes the primary task, which could otherwise sit in its 30 s retry wait past the 25 s Start deadline.
 - **Stops:** a stop, and a revocation while cooling, call `stratum_abort_connection`.
@@ -23,7 +23,7 @@ Invalidated: a lease reaching work within 25 s, the stop within its limit, a lea
 The V2 client now keeps one connection per pool, opens it asynchronously, and handles more messages.
 
 - **Hooks:** the fork's V2 hooks follow the per-pool connection, and the connect observation wraps the new asynchronous connect. #2085 records a share's timestamp before the send, which now sits between the fork's submission begin and end.
-- **Certificate dates:** #2061 adds a certificate-date check beside the fork's stricter one. Both stay, the fork's first, and upstream's can't refuse what the fork's passes. Keeping only one is the owner's call.
+- **Certificate dates:** #2061 adds a certificate-date check beside the fork's stricter one. Both stay, the fork's first, and upstream's can't refuse what the fork's passes. The owner accepted keeping both on 2026-11-28.
 - **Key material:** #2128 stops logging Noise handshake key material, which a lease's log quieting already hid during a lease.
 
 Invalidated: the V2 attempt records (frames, timings, nonces by job slot), the authority-key handshake, and the certificate-date refusal.
