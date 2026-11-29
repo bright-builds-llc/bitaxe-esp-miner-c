@@ -655,10 +655,31 @@ The fifth run held two work sessions. The fallback pool's task connected first a
 The board ended paused on `1c398328`, with `mineOnBoot` 0, its core off, its pools as they were before the run apart from the masked password, which the API doesn't show, and Wi-Fi up.
 
 Non-claims:
-- **Only the 205**, one BM1366 board, once. The 601 hasn't reached the hold on this merge.
+- **Only the 205**, one BM1366 board, once. The 601 reached the hold later that day, in the next section.
 - **A test pool, over V1, off a lease.** Its work is one fixed job that no chain would accept, it answers every share without checking it, and it drops sessions on a timer. No real pool failed here.
 - **Not run on this merge:** the ten minutes of hashing that clears the count, and failed starts on a silent chip.
 - **Times** come from the board's own log, read once at the hold, and from a 2 s poll after it. The count still lives in RAM, so a reboot starts it over.
+
+## The restart guard's hold on the 601
+
+On 2026-11-28 the 601 ran the same test on `be7c0895`, the image its campaign left on it (`esp-miner.bin` SHA-256 `102c7c69549be0a89032078e9c4372ffc069a32428a6bdb4cd08e45d88178975`), whose firmware source is `master`'s at `8694061b`. It took 19 min 59 s, against the test pool described above, with both boards on USB.
+
+| Check | Result on `be7c0895` |
+|---|---|
+| Five failed runs | The board's log counted them at 89, 184, 339, 524 and 829 s of uptime. Four hashed on the pool's work for about 39 s each and the third for about 69 s, and the core went off about 15.5 s after both pools were lost. The pool took 125 shares in all |
+| Backoff | The board's next pool line came 30.2, 60.1, 120.3 and 240.9 s after the first four failures, and the test pool saw no connection in between |
+| Hold | The fifth failure read `pauseReason` `restart_guard`, `miningPaused` true and the core off, with "holding until resumed" in the log, after 37 connections, 6 of them with work. None came in the next 150 s |
+| Lease from the hold | Started in 10,390 ms, renewed once and stopped in 47,419 ms, this board's usual stop, with restoration `confirmed`. The pause returned about 16 s after the lease ended, with the same reason |
+| Resume | With the board's own pools restored, a resume cleared the reason within about 2 s and hashing returned in about 10 s |
+
+The third run held the two work sessions here, where the 205's fifth did, for the same cause: the fallback took the work and the primary's probe 30 s later took work too. It still counted once.
+
+The board ended paused on `be7c0895`, with `mineOnBoot` 0, its core at 19 mV, its pools as they were before the run apart from the masked password, and Wi-Fi up.
+
+Non-claims:
+- **One BM1370 board, once**, with the same test pool and the same limits as the 205's run: V1, off a lease, one fixed job, shares unchecked, sessions dropped on a timer.
+- **Not run on this merge, on either board:** the ten minutes of hashing that clears the count, and failed starts on a silent chip.
+- **Times** come from the board's own log, saved at the hold and after the resume, and from a 2 s poll. One poll just after the resume read the old reason beside `active`, and the next, 2 s later, read it cleared.
 
 ## Differences from Rust
 

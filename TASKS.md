@@ -2,12 +2,9 @@
 
 The fork's list of open work, one line per item: its state, what unblocks it, and where the detail lives. Detail stays in that doc rather than here. Delete an item when it's done, since git keeps the history.
 
-## Waiting on the owner
-
-- `task-upstream-mark-valid`: open the mark-valid offer (an issue, linking branch `offer/mark-valid-after-startup`). See "Offer: mark valid after startup" in `docs/project/upstream-candidates.md`.
-
 ## Deferred
 
+- `task-upstream-mark-valid`: open the mark-valid offer (an issue, linking branch `offer/mark-valid-after-startup`). The owner deferred it on 2026-11-28, and it posts publicly, so it waits for the owner's word. See "Offer: mark valid after startup" in `docs/project/upstream-candidates.md`.
 - `task-reference-source-release`: when a reference image first goes to anyone but the owner, build it with `tools/build_reference_image.sh` from a pushed commit, tag the commit, and publish its `SOURCE.txt`, `dependencies.lock` and `THIRD_PARTY_NOTICES.txt` beside the image. See `reference/README.md`.
 - `task-upstream-font-licences`: Nippo and Angel Wish, inherited from upstream, may not be redistributable; accepted as a known risk on 2026-11-20. Revisit by replacing them (ideally upstream), asking the rights holders, or taking advice. See "Inherited fonts" in `reference/README.md`.
 - `task-upstream-stalled-pool`: the pull request for leaving a stalled pool. See `docs/project/upstream-candidates.md`.
