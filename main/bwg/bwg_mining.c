@@ -123,7 +123,7 @@ static bool install_lease_pool(const bwg_lease_pool_t *pool)
 static bool settings_admissible(GlobalState *GLOBAL_STATE)
 {
     bwg_board_limits_t limits;
-    if (!bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_version,
+    if (!bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_model,
                               GLOBAL_STATE->DEVICE_CONFIG.power_consumption_target, &limits)) {
         return false;
     }
@@ -355,7 +355,7 @@ void bwg_mining_check_limits(GlobalState *GLOBAL_STATE)
     bwg_mining_latch_shares(GLOBAL_STATE);
     leave_silent_lease_pool(GLOBAL_STATE, now);
     bwg_board_limits_t limits;
-    const bool limits_known = bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_version,
+    const bool limits_known = bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_model,
                                                    GLOBAL_STATE->DEVICE_CONFIG.power_consumption_target, &limits);
     const bwg_lease_watch_facts_t facts = {
         .chip_ready = GLOBAL_STATE->ASIC_initalized,

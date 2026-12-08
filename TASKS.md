@@ -4,7 +4,7 @@ The fork's list of open work, one line per item: its state, what unblocks it, an
 
 ## Waiting on the owner
 
-- `task-upstream-sync-5878ab9f`: `upstream/master` is 27 commits past the merge at `3a531c1`, reviewed on 2026-12-07 without merging. A merge conflicts in nine files, breaks `bwg_stop.c` on a removed call, and invalidates the V1 pool, ASIC and V2 record checks on both boards. Whether and when to merge is the owner's call. See `docs/project/upstream-review-5878ab9f.md`.
+- `task-upstream-sync-5878ab9f`: branch `sync-upstream-20261207` merges `upstream/master` at `5878ab9f`, 27 commits past `3a531c1`, with the fork's hooks ported onto the rewritten ASIC receive path and the chunked V2 frames. No board has run it, and it invalidates the V1 pool, ASIC and V2 record checks on both boards. Next: CI on the branch, then the hardware campaign, then the owner's word to bring it to `master`. See `docs/project/upstream-merge-5878ab9f.md`.
 
 ## Deferred
 

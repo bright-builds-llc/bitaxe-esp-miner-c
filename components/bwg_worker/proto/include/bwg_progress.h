@@ -1,6 +1,7 @@
 #ifndef BWG_PROGRESS_H
 #define BWG_PROGRESS_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "bwg_json_writer.h"
@@ -15,6 +16,7 @@ typedef enum {
     BWG_PROGRESS_POLL_NONCE,
     BWG_PROGRESS_POLL_REGISTER,
     BWG_PROGRESS_POLL_EMPTY,
+    BWG_PROGRESS_POLL_NO_FRAME,
     BWG_PROGRESS_QUALIFIED_CANDIDATE,
     BWG_PROGRESS_BELOW_POOL_TARGET,
     BWG_PROGRESS_DISCARD_INVALID_LENGTH,
@@ -35,6 +37,12 @@ void bwg_progress_begin(void);
 void bwg_progress_freeze(void);
 
 void bwg_progress_note(bwg_progress_event_t event);
+
+/**
+ * Counts a poll that ended without a frame. `discarded_frame` says the poll threw at least one frame away, and
+ * `short_frame` that its deadline cut one short, which counts as a length discard.
+ */
+void bwg_progress_note_empty_poll(bool discarded_frame, bool short_frame);
 
 /**
  * Counts a chip result against the one filter the Gate names, a software expectation and not a reading of the chip's mask.

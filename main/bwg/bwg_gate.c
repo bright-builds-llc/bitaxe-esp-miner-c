@@ -524,7 +524,7 @@ static bool create_tasks(void)
 static void owner_task(void *arg)
 {
     bwg_provision_t provision;
-    bwg_provision_for_board(s_global_state->DEVICE_CONFIG.board_version, &provision);
+    bwg_provision_for_board(s_global_state->DEVICE_CONFIG.board_model, &provision);
     const char *commit = bwg_provision_firmware_commit();
     char elf_hex[BWG_APP_ELF_HEX_LEN + 1];
     // The description holds all 32 bytes, unlike esp_app_get_elf_sha256's configured prefix.
@@ -550,7 +550,7 @@ static void owner_task(void *arg)
 void bwg_gate_start(GlobalState *GLOBAL_STATE)
 {
     bwg_provision_t provision;
-    if (!bwg_provision_for_board(GLOBAL_STATE->DEVICE_CONFIG.board_version, &provision)) {
+    if (!bwg_provision_for_board(GLOBAL_STATE->DEVICE_CONFIG.board_model, &provision)) {
         ESP_LOGI(TAG, "No Gate provisioning for this image and board");
         bwg_mark_valid_note_no_link();
         return;

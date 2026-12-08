@@ -124,18 +124,18 @@ static void channel_exchange(esp_transport_handle_t transport, sv2_noise_ctx_t *
         return;
     }
     bwg_v2_note_authenticated();
-    const int setup = sv2_build_setup_connection(frame_buf, SV2_MAX_FRAME_SIZE, s_host, s_port, "bitaxe", "", "", "", flags);
+    const int setup = sv2_build_setup_connection(frame_buf, SV2_MAX_SEND_FRAME_SIZE, s_host, s_port, "bitaxe", "", "", "", flags);
     if (!send_frame(noise, transport, frame_buf, setup) ||
-        sv2_noise_recv(noise, transport, header, recv_buf, SV2_MAX_FRAME_SIZE, &payload_len) != 0) {
+        sv2_noise_recv(noise, transport, header, recv_buf, SV2_MAX_RECV_FRAME_SIZE, &payload_len) != 0) {
         return;
     }
-    const int open = sv2_build_open_standard_mining_channel(frame_buf, SV2_MAX_FRAME_SIZE, CHANNEL_REQUEST_ID, s_user, NOMINAL_HASHRATE);
+    const int open = sv2_build_open_standard_mining_channel(frame_buf, SV2_MAX_SEND_FRAME_SIZE, CHANNEL_REQUEST_ID, s_user, NOMINAL_HASHRATE);
     if (!send_frame(noise, transport, frame_buf, open)) {
         return;
     }
     // The record ends the wait: it holds the commitment once the fourth frame came, and refuses anything out of order.
     while (bwg_v2_keep_going()) {
-        if (sv2_noise_recv(noise, transport, header, recv_buf, SV2_MAX_FRAME_SIZE, &payload_len) != 0) {
+        if (sv2_noise_recv(noise, transport, header, recv_buf, SV2_MAX_RECV_FRAME_SIZE, &payload_len) != 0) {
             return;
         }
         sv2_frame_header_t parsed;
@@ -148,8 +148,9 @@ static void channel_exchange(esp_transport_handle_t transport, sv2_noise_ctx_t *
 
 static void channel_run(void)
 {
-    uint8_t *frame_buf = heap_caps_malloc(SV2_MAX_FRAME_SIZE, MALLOC_CAP_SPIRAM);
-    uint8_t *recv_buf = heap_caps_malloc(SV2_MAX_FRAME_SIZE, MALLOC_CAP_SPIRAM);
+    uint8_t *frame_buf = heap_caps_malloc(SV2_MAX_SEND_FRAME_SIZE, MALLOC_CAP_SPIRAM);
+    // A frame is decrypted in place, so the buffer also holds its last chunk's tag.
+    uint8_t *recv_buf = heap_caps_malloc(SV2_MAX_RECV_FRAME_SIZE + SV2_NOISE_MAC_SIZE, MALLOC_CAP_SPIRAM);
     esp_transport_handle_t transport = esp_transport_tcp_init();
     bwg_v2_note_begin(BWG_V2_OP_INITIATOR_CONSTRUCTION);
     sv2_noise_ctx_t *noise = sv2_noise_create();

@@ -57,6 +57,70 @@ static void an_unexplained_empty_poll_counts_as_a_register_discard(void)
     ASSERT_TRUE(strstr((const char *) out, "\"register_response\":\"1\"") != NULL);
 }
 
+static void a_discard_the_parser_recovered_from_explains_no_empty_poll(void)
+{
+    // Arrange
+    bwg_progress_begin();
+    bwg_progress_note(BWG_PROGRESS_DISCARD_INVALID_CRC);
+    bwg_progress_note(BWG_PROGRESS_POLL_EMPTY);
+    uint8_t out[1024];
+
+    // Act
+    size_t len = write_progress(out, sizeof(out));
+
+    // Assert
+    out[len] = '\0';
+    ASSERT_TRUE(strstr((const char *) out, "\"register_response\":\"1\"") != NULL);
+}
+
+static void a_poll_that_only_discarded_frames_explains_its_empty_result(void)
+{
+    // Arrange
+    bwg_progress_begin();
+    bwg_progress_note(BWG_PROGRESS_POLL_EMPTY);
+    uint8_t out[1024];
+
+    // Act
+    bwg_progress_note_empty_poll(true, false);
+    size_t len = write_progress(out, sizeof(out));
+
+    // Assert
+    out[len] = '\0';
+    ASSERT_TRUE(strstr((const char *) out, "\"poll_idle\":\"0\"") != NULL);
+    ASSERT_TRUE(strstr((const char *) out, "\"register_response\":\"0\"") != NULL);
+}
+
+static void a_poll_cut_short_counts_one_length_discard(void)
+{
+    // Arrange
+    bwg_progress_begin();
+    uint8_t out[1024];
+
+    // Act
+    bwg_progress_note_empty_poll(false, true);
+    size_t len = write_progress(out, sizeof(out));
+
+    // Assert
+    out[len] = '\0';
+    ASSERT_TRUE(strstr((const char *) out, "\"poll_idle\":\"0\"") != NULL);
+    ASSERT_TRUE(strstr((const char *) out, "\"invalid_length\":\"1\"") != NULL);
+}
+
+static void a_quiet_poll_counts_as_idle(void)
+{
+    // Arrange
+    bwg_progress_begin();
+    uint8_t out[1024];
+
+    // Act
+    bwg_progress_note_empty_poll(false, false);
+    size_t len = write_progress(out, sizeof(out));
+
+    // Assert
+    out[len] = '\0';
+    ASSERT_TRUE(strstr((const char *) out, "\"poll_idle\":\"1\"") != NULL);
+}
+
 static void a_frozen_count_ignores_later_events(void)
 {
     // Arrange
@@ -131,6 +195,10 @@ void bwg_tests_progress(void)
     BWG_RUN(any_high_filter_bit_misses_the_expected_filter);
     BWG_RUN(the_shape_matches_the_gates_parser);
     BWG_RUN(an_unexplained_empty_poll_counts_as_a_register_discard);
+    BWG_RUN(a_discard_the_parser_recovered_from_explains_no_empty_poll);
+    BWG_RUN(a_poll_that_only_discarded_frames_explains_its_empty_result);
+    BWG_RUN(a_poll_cut_short_counts_one_length_discard);
+    BWG_RUN(a_quiet_poll_counts_as_idle);
     BWG_RUN(a_frozen_count_ignores_later_events);
     BWG_RUN(a_new_lease_counts_from_zero);
 }

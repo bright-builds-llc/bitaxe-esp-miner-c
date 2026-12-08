@@ -29,6 +29,14 @@ void bwg_progress_note(bwg_progress_event_t event)
     }
 }
 
+void bwg_progress_note_empty_poll(bool discarded_frame, bool short_frame)
+{
+    if (short_frame) {
+        bwg_progress_note(BWG_PROGRESS_DISCARD_INVALID_LENGTH);
+    }
+    bwg_progress_note(discarded_frame || short_frame ? BWG_PROGRESS_POLL_NO_FRAME : BWG_PROGRESS_POLL_IDLE);
+}
+
 void bwg_progress_note_expected_filter(const uint8_t sha256d[32])
 {
     // Under 2^216: the top five bytes of the little-endian integer are zero.
@@ -50,14 +58,15 @@ static void write_count(bwg_jw_t *json, const char *key, bwg_progress_event_t ev
     write_decimal(json, key, atomic_load(&s_counts[event]));
 }
 
-/** An empty poll that nothing else explains: the chip files return empty for an unknown register. */
+/**
+ * An empty poll that nothing else explains: the chip files return empty for an unknown register.
+ * A poll can discard a frame and still return the next, so a poll's own outcome explains it and a frame discard doesn't.
+ */
 static uint32_t register_response_discards(void)
 {
     static const bwg_progress_event_t explained[] = {
         BWG_PROGRESS_POLL_IDLE,
-        BWG_PROGRESS_DISCARD_INVALID_LENGTH,
-        BWG_PROGRESS_DISCARD_INVALID_PREAMBLE,
-        BWG_PROGRESS_DISCARD_INVALID_CRC,
+        BWG_PROGRESS_POLL_NO_FRAME,
         BWG_PROGRESS_DISCARD_JOB_LOOKUP,
         BWG_PROGRESS_DISCARD_PARSER_INVARIANT,
     };

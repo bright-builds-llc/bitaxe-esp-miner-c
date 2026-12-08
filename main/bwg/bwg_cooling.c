@@ -47,7 +47,7 @@ static bool hardware_is_idle(void)
 
 static bool limits_of(GlobalState *GLOBAL_STATE, bwg_board_limits_t *limits)
 {
-    return bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_version,
+    return bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_model,
                                 GLOBAL_STATE->DEVICE_CONFIG.power_consumption_target, limits);
 }
 

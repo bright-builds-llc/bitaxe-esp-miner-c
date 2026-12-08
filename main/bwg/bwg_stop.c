@@ -41,7 +41,7 @@ static void enter(bwg_stop_stage_t stage)
 
 static bool limits_of(GlobalState *GLOBAL_STATE, bwg_board_limits_t *limits)
 {
-    return bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_version,
+    return bwg_board_limits_for(GLOBAL_STATE->DEVICE_CONFIG.board_model,
                                 GLOBAL_STATE->DEVICE_CONFIG.power_consumption_target, limits);
 }
 
@@ -97,7 +97,6 @@ void bwg_stop_ordered(GlobalState *GLOBAL_STATE)
     GLOBAL_STATE->POWER_MANAGEMENT_MODULE.frequency_value = 50;
     GLOBAL_STATE->POWER_MANAGEMENT_MODULE.expected_hashrate = 0;
     ASIC_set_frequency(GLOBAL_STATE);
-    ASIC_set_nonce_space(GLOBAL_STATE);
 
     enter(BWG_STOP_STAGE_HOLD_RESET);
     asic_hold_reset_low();

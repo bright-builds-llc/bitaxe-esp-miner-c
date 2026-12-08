@@ -27,7 +27,7 @@ static bool store_blob(void *ctx, const char *key, const uint8_t *data, size_t l
 bool bwg_gate_budget_start(const bwg_allocator_t *allocator, const GlobalState *GLOBAL_STATE)
 {
     const bwg_budget_store_t store = {.load = load_blob, .store = store_blob};
-    const bool is_205 = strcmp(GLOBAL_STATE->DEVICE_CONFIG.board_version, "205") == 0;
+    const bool is_205 = strcmp(GLOBAL_STATE->DEVICE_CONFIG.board_model, "205") == 0;
     bwg_budget_init(&s_budget, allocator, &store, is_205 ? BWG_SOAK_NEEDS_COMPLETE_CAMPAIGN : BWG_SOAK_NEEDS_NO_UNFINISHED_CAMPAIGN);
     const bool recovered = bwg_budget_recover_boot(&s_budget);
     if (!recovered) {
