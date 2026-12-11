@@ -6,7 +6,6 @@ file-lengths	components/stratum/stratum_api.c	Upstream file; splitting it would 
 file-lengths	components/stratum/test/test_coinbase_decoder.c	Upstream file; splitting it would widen the difference from upstream
 file-lengths	components/stratum/test/test_stratum_json.c	Upstream file; splitting it would widen the difference from upstream
 file-lengths	components/stratum_v2/sv2_noise.c	Upstream file; splitting it would widen the difference from upstream
-file-lengths	components/stratum_v2/test/test_sv2.c	Upstream file; splitting it would widen the difference from upstream
 file-lengths	main/http_server/axe-os/src/app/components/home/home.component.html	Upstream file; splitting it would widen the difference from upstream
 file-lengths	main/http_server/axe-os/src/app/components/home/home.component.spec.ts	Upstream file; splitting it would widen the difference from upstream
 file-lengths	main/http_server/axe-os/src/app/components/home/home.component.ts	Upstream file; splitting it would widen the difference from upstream
