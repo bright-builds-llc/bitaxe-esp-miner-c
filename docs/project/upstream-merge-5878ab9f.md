@@ -1,6 +1,6 @@
 # Upstream merge at `5878ab9f`
 
-Branch `sync-upstream-20261207` merges `upstream/master` at `5878ab9f` into the fork at `b48fa48e`: 27 upstream commits past the merge at `3a531c1`, from #2122 to #2058 (99 files, 5,491 lines added and 1,011 removed). This note names what they touch in the fork, how the port resolved it and which checks it invalidates, as the sync policy asks. The branch hasn't reached `master`, and that step is the owner's call.
+Branch `sync-upstream-20261207` merges `upstream/master` at `5878ab9f` into the fork at `b48fa48e`: 27 upstream commits past the merge at `3a531c1`, from #2122 to #2058 (99 files, 5,491 lines added and 1,011 removed). This note names what they touch in the fork, how the port resolved it and which checks it invalidates, as the sync policy asks. The owner had the branch merged into `master` on 2026-12-19, once both boards had passed the campaign on it.
 
 **Evidence:** on the merged tree, on macOS on 2026-12-07, the BWG host tests passed plain and under sanitizers (699 run, 699 passed), the firmware built on ESP-IDF 6.0.3 (`esp-miner.bin` 3,000,816 bytes, 28% of the 4 MiB app slot free), the unit-test firmware built with every test file in it and no warnings, the web UI's unit tests passed (137 of 137), and the Bright Builds checks passed. CI on the branch passed all four workflows at `320b0126`, and again at `693fc3c3` after the fork's V2 tests moved: the firmware build, the unit tests under QEMU (311 tests, no failures, none ignored), the web UI's tests (137 of 137), the BWG host tests with Linux gcc and the Bright Builds checks. Both boards then passed the whole hardware campaign on `693fc3c3`, the 205 on 2026-12-10 and the 601 on 2026-12-18; see the two sections on this merge in `gate-integration-evidence.md` and "What the campaign covered" below. **Non-claims:** each board ran the campaign once, against test pools and fixtures, and the four new cases below weren't tried. The unit tests ran only in CI, since QEMU isn't installed on the build machine. Upstream's web UI and documentation changes weren't read beyond the conflicting files, and upstream's pull requests were read at their state on 2026-12-07.
 
@@ -55,7 +55,7 @@ Both boards ran the campaign on `693fc3c3`, and every step passed. On the 205 th
 
 ## What this changes in the candidates
 
-- **`www` upload offset:** #1861 rewrote the upload to write from offset 0, so that row closes when this reaches `master`.
-- **Failed sensor reads:** #2058, which that row waited on, is merged, so the row closes with it.
+- **`www` upload offset:** #1861 rewrote the upload to write from offset 0, so that row closed when this reached `master`.
+- **Failed sensor reads:** #2058, which that row waited on, is merged, so the row closed with it.
 - **Manual fan after recovery:** #2076 adds a comment calling it intended, as the maintainer said when closing #2073. No action.
 - **Mark-valid offer:** `offer/mark-valid-after-startup` still merges onto `5878ab9f` in a trial merge. Upstream's `sdkconfig.defaults` still has no rollback setting, so the offer's premise holds. It wasn't rebuilt.

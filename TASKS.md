@@ -2,10 +2,6 @@
 
 The fork's list of open work, one line per item: its state, what unblocks it, and where the detail lives. Detail stays in that doc rather than here. Delete an item when it's done, since git keeps the history.
 
-## Waiting on the owner
-
-- `task-upstream-sync-5878ab9f`: branch `sync-upstream-20261207` merges `upstream/master` at `5878ab9f`, 27 commits past `3a531c1`, with the fork's hooks ported onto the rewritten ASIC receive path and the chunked V2 frames. CI passed on the branch at `693fc3c3`, and both boards passed the hardware campaign on it (the 205 on 2026-12-10, the 601 on 2026-12-18). The merge note's four new cases weren't tried. Next: the owner's word to bring it to `master`. See `docs/project/upstream-merge-5878ab9f.md`.
-
 ## Deferred
 
 - `task-upstream-mark-valid`: open the mark-valid offer (an issue, linking branch `offer/mark-valid-after-startup`). The owner deferred it on 2026-11-28, and it posts publicly, so it waits for the owner's word. See "Offer: mark valid after startup" in `docs/project/upstream-candidates.md`.
