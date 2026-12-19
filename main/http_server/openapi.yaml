@@ -85,6 +85,10 @@ components:
         stratumShareWarning:
           type: boolean
           description: Warn on the dashboard when the payout share of the coinbase reward is low. Disable for pools that pay miners directly through many coinbase outputs.
+        stratumInsecure:
+          type: integer
+          readOnly: true
+          description: 1 when the pool uses plain-text Stratum V1 (no TLS) to a host outside the local network
         stratumV2ChannelType:
           type: string
           enum: [standard, extended]
@@ -365,11 +369,21 @@ components:
         - coinbasePayoutStatus
         - miningPaused
         - statsLimit
+        - authEnabled
+        - authReadRequired
         - partitions
         - useCustomWWW
         - otaButtonRequired
         - otaUnlockRemaining
       properties:
+        authEnabled:
+          type: integer
+          enum: [0, 1]
+          description: Whether authentication is enabled on the device (0=no, 1=yes)
+        authReadRequired:
+          type: integer
+          enum: [0, 1]
+          description: Whether read-only endpoints require authentication (0=no, 1=yes)
         otaButtonRequired:
           type: integer
           enum: [0, 1]
@@ -1148,6 +1162,17 @@ components:
           minimum: 0
           examples:
             - 120
+        axeosPassword:
+          type: string
+          description: Set AxeOS administration password (empty to disable authentication)
+          maxLength: 64
+          examples:
+            - "my-secure-password"
+        authReadRequired:
+          type: boolean
+          description: Require authentication for read-only endpoints (GET requests and WebSockets)
+          examples:
+            - false
       additionalProperties: true
 
   responses:

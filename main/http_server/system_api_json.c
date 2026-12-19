@@ -9,6 +9,7 @@
 #include "global_state.h"
 #include "system_api_json.h"
 #include "bwg_mining.h"
+#include "http_server.h"
 #include "ota_security.h"
 #include "system.h"
 #include "nvs_config.h"
@@ -211,6 +212,8 @@ static void system_api_add_config(yyjson_mut_doc *doc, yyjson_mut_val *root, Glo
             yyjson_mut_obj_add_uint(doc, p_obj, "stratumSuggestedDifficulty", p->difficulty);
             yyjson_mut_obj_add_bool(doc, p_obj, "stratumExtranonceSubscribe", p->extranonce_subscribe);
             yyjson_mut_obj_add_uint(doc, p_obj, "stratumTLS", p->tls);
+            yyjson_mut_obj_add_int(doc, p_obj, "stratumInsecure",
+                (p->protocol != STRATUM_PROTOCOL_V2 && p->tls == 0 && !is_local_network_host(p->url)) ? 1 : 0);
             yyjson_mut_obj_add_strcpy(doc, p_obj, "stratumCert", p->cert ? p->cert : "");
             yyjson_mut_obj_add_bool(doc, p_obj, "stratumDecodeCoinbase", p->decode_coinbase_tx);
             yyjson_mut_obj_add_bool(doc, p_obj, "stratumShareWarning", p->share_warning);
@@ -273,6 +276,12 @@ static void system_api_add_config(yyjson_mut_doc *doc, yyjson_mut_val *root, Glo
     yyjson_mut_obj_add_float(doc, root, "frequency", nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY));
     yyjson_mut_obj_add_uint(doc, root, "statsFrequency", nvs_config_get_u16(NVS_CONFIG_STATISTICS_FREQUENCY));
     yyjson_mut_obj_add_uint(doc, root, "statsLimit", MAX_STATISTICS_COUNT);
+
+    char *pass = nvs_config_get_string(NVS_CONFIG_AXEOS_PASSWORD);
+    bool is_pass_set = pass && (strlen(pass) > 0);
+    free(pass);
+    yyjson_mut_obj_add_int(doc, root, "authEnabled", is_pass_set ? 1 : 0);
+    yyjson_mut_obj_add_int(doc, root, "authReadRequired", nvs_config_get_bool(NVS_CONFIG_AUTH_READ_REQUIRED) ? 1 : 0);
 }
 
 static void system_api_add_hashrate_monitor(yyjson_mut_doc *doc, yyjson_mut_val *root, GlobalState *g) {

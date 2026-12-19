@@ -115,6 +115,7 @@ export class SystemApiService {
             stratumCert: "",
             stratumDecodeCoinbase: true,
             stratumShareWarning: true,
+            stratumInsecure: 1,
             stratumV2ChannelType: "extended" as const,
             stratumV2AuthorityPubkey: "",
             stratumV2RequireAuth: false
@@ -132,6 +133,7 @@ export class SystemApiService {
             stratumCert: "",
             stratumDecodeCoinbase: true,
             stratumShareWarning: true,
+            stratumInsecure: 1,
             stratumV2ChannelType: "extended" as const,
             stratumV2AuthorityPubkey: "",
             stratumV2RequireAuth: false
@@ -206,6 +208,8 @@ export class SystemApiService {
         firmwareUpdatePercent: 0,
         firmwareUpdateStatus: '',
         statsLimit: 720,
+        authEnabled: 0 as const,
+        authReadRequired: 0 as const,
 
         partitions: [
           { label: 'factory', version: 'v2.11.0', compileDate: 'Jul 10 2026', compileTime: '12:00:00', isCurrent: false, isFactory: true, usagePercent: 58 },

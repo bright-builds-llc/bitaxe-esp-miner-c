@@ -9,6 +9,8 @@
 #include "stratum_v1_client.h"
 #include "stratum_v2_client.h"
 #include "connect.h"
+#include "stratum_socket.h"
+#include "esp_timer.h"
 #include "system.h"
 #include "bwg_revocation.h"
 #include "bwg_mining.h"
@@ -19,11 +21,13 @@
 #define TAG "stratum_task"
 #define MAX_RETRY_ATTEMPTS 3
 #define RECOVERY_PROBE_INTERVAL_MS 30000
+#define IPV6_RETRY_INTERVAL_US (5 * 60 * 1000000LL)
 
 static TaskHandle_t s_primary_task_handle = NULL;
 static TaskHandle_t s_fallback_task_handle = NULL;
 static GlobalState *s_global_state = NULL;
 static volatile bool s_should_reconnect[MAX_POOLS] = {false};
+static int64_t s_ipv6_retry_after_us[MAX_POOLS] = {0};
 
 void stratum_abort_pool(uint16_t pool_idx)
 {
@@ -95,9 +99,9 @@ bool stratum_check_primary_handover(GlobalState *gs, uint16_t pool_idx)
         if (gs->SYSTEM_MODULE.is_using_fallback) {
             ESP_LOGI(TAG, "Primary pool %u received work! Switching from fallback.", pool_idx);
             uint16_t sec_idx = gs->SYSTEM_MODULE.secondary_pool_index;
-            stratum_abort_pool(sec_idx);
             POOL_reset_session(gs, sec_idx);
             gs->SYSTEM_MODULE.is_using_fallback = false;
+            stratum_abort_pool(sec_idx);
         }
         gs->SYSTEM_MODULE.pools_unavailable = false;
         POOL_set_error(gs, pool_idx, NULL);
@@ -112,12 +116,24 @@ bool stratum_check_primary_handover(GlobalState *gs, uint16_t pool_idx)
     return false;
 }
 
+// A V2 lease's record waits for its worker to return, and a session can run the driver twice.
+static esp_err_t run_driver(const stratum_driver_t *driver, stratum_protocol_t protocol, GlobalState *gs, uint16_t pool_idx,
+                            const stratum_connection_info_t *addr)
+{
+    esp_err_t err = driver->run(gs, pool_idx, addr);
+    if (protocol == STRATUM_PROTOCOL_V2) {
+        bwg_v2_note_worker_returned();
+    }
+    return err;
+}
+
 static esp_err_t run_pool_session(GlobalState *gs, uint16_t pool_idx)
 {
     if (!stratum_is_pool_configured(gs, pool_idx)) {
         return ESP_ERR_INVALID_ARG;
     }
-    stratum_protocol_t protocol = bwg_mining_pool_or(&gs->SYSTEM_MODULE.pools[pool_idx])->protocol;
+    const PoolConfig *pool = bwg_mining_pool_or(&gs->SYSTEM_MODULE.pools[pool_idx]);
+    stratum_protocol_t protocol = pool->protocol;
 
     const stratum_driver_t *driver = stratum_get_driver(protocol);
     if (!driver || !driver->run) {
@@ -126,9 +142,40 @@ static esp_err_t run_pool_session(GlobalState *gs, uint16_t pool_idx)
     }
 
     s_should_reconnect[pool_idx] = false;
-    esp_err_t err = driver->run(gs, pool_idx);
-    if (protocol == STRATUM_PROTOCOL_V2) {
-        bwg_v2_note_worker_returned();
+
+    // Prefer IPv6 for hostnames with an AAAA record the device can reach, unless
+    // IPv4 recently worked after IPv6 failed for this pool.
+    stratum_connection_info_t addr;
+    bool ipv6_preferred;
+    if (stratum_socket_resolve_preferred(pool->url, pool->port,
+                                         esp_timer_get_time() >= s_ipv6_retry_after_us[pool_idx],
+                                         &addr, &ipv6_preferred) != ESP_OK) {
+        ESP_LOGE(TAG, "Address resolution failed for %s", pool->url);
+        stratum_set_pool_error(gs, pool_idx, "Pool unreachable");
+        return ESP_FAIL;
+    }
+    if (!ipv6_preferred) {
+        return run_driver(driver, protocol, gs, pool_idx, &addr);
+    }
+
+    uint64_t work_before = gs->SYSTEM_MODULE.pool_sessions[pool_idx].work_received;
+    esp_err_t err = run_driver(driver, protocol, gs, pool_idx, &addr);
+    bool had_work = gs->SYSTEM_MODULE.pool_sessions[pool_idx].work_received > work_before;
+    if (err != ESP_FAIL || had_work || stratum_reconnect_requested()) {
+        return err;
+    }
+
+    // IPv6 failed before the pool sent work: try IPv4 for the same host. If
+    // that works, skip IPv6 for a while so a broken route is not retried on
+    // every reconnect.
+    if (stratum_socket_resolve(pool->url, pool->port, AF_INET, &addr) != ESP_OK) {
+        return err;
+    }
+    ESP_LOGW(TAG, "Pool %u (%s) gave no work over IPv6, trying IPv4", pool_idx, pool->url);
+    s_ipv6_retry_after_us[pool_idx] = esp_timer_get_time() + IPV6_RETRY_INTERVAL_US;
+    err = run_driver(driver, protocol, gs, pool_idx, &addr);
+    if (gs->SYSTEM_MODULE.pool_sessions[pool_idx].work_received <= work_before) {
+        s_ipv6_retry_after_us[pool_idx] = 0;
     }
     return err;
 }
@@ -164,6 +211,7 @@ void stratum_notify_pool_modified(GlobalState *gs, uint16_t pool_idx)
 
     POOL_clear_status(gs, pool_idx);
     gs->SYSTEM_MODULE.pools_unavailable = false;
+    s_ipv6_retry_after_us[pool_idx] = 0;
 
     stratum_abort_pool(pool_idx);
 
@@ -195,6 +243,8 @@ void stratum_notify_pool_selection_changed(GlobalState *gs)
         POOL_reset_session(gs, i);
     }
     gs->SYSTEM_MODULE.pools_unavailable = false;
+    // A lease's pool takes the primary's index, so neither inherits the other's IPv6 verdict.
+    memset(s_ipv6_retry_after_us, 0, sizeof(s_ipv6_retry_after_us));
 
     if (s_primary_task_handle) {
         xTaskNotifyGive(s_primary_task_handle);
