@@ -2,9 +2,9 @@
 
 The fork's list of open work, one line per item: its state, what unblocks it, and where the detail lives. Detail stays in that doc rather than here. Delete an item when it's done, since git keeps the history.
 
-## Waiting on the owner
+## In progress
 
-- `task-upstream-sync-9024420a`: upstream is 7 commits past `5878ab9f`, at `9024420a` (`v2.16.0rc0`), reviewed on 2026-12-19 and not merged. A trial merge conflicts in two files, and taking upstream's side in `stratum_task.c` would send a lease to the board's own pool's address. It also moves the build to ESP-IDF 6.1. A trial merge in a local worktree builds with v6.1 and v6.0.3 and passes the host, QEMU and web UI tests, with nothing run on a board. Next: the owner's word on whether to merge and whether to follow upstream to 6.1. See `docs/project/upstream-review-9024420a.md`.
+- `task-upstream-sync-9024420a`: on 2026-12-19 the owner said to merge upstream's `9024420a` (`v2.16.0rc0`) and follow it to ESP-IDF 6.1. Branch `sync-upstream-20261219` holds the merge and passes the host-side checks on v6.1. Next: CI on the branch, the campaign on both boards built with v6.1, then the owner's word to bring it to `master`. See `docs/project/upstream-merge-9024420a.md`.
 
 ## Deferred
 

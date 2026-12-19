@@ -118,6 +118,7 @@ This is `bright-builds-llc/bitaxe-esp-miner-c`: upstream's firmware plus the own
 - **Reference firmware (2026-11-03):** a reference image embeds the owner's public trust and signed capabilities. Only the owner signs, and agents never use the owner's private keys.
 - **Upstream fonts (2026-11-20):** ship Nippo (the web UI) and Angel Wish (the display's logo) as upstream does, as a known risk, although their terms may not allow redistribution. Revisit with `task-upstream-font-licences`; see `reference/README.md`.
 - **Upstream merge defaults (2026-11-28):** while a lease is active there is no fallback pool, a lease reads its work and shares from the primary pool's session, a lease's start and hand-back reset every pool's session, and both SV2 certificate-date checks stay, the fork's first. The port of `3a531c1` took these without the owner, who accepted them once both boards had run them. See `docs/project/upstream-merge-3a531c1.md`.
+- **ESP-IDF 6.1 (2026-12-19):** follow upstream's workflows to ESP-IDF v6.1, which arrives with the merge of `9024420a`, although upstream's build instructions above still say v6.0.3. See `docs/project/upstream-merge-9024420a.md`.
 
 ### Sync Policy
 - Put extensions in new components, such as `components/bwg_worker`, with narrow hooks in upstream files.
@@ -133,7 +134,7 @@ This is `bright-builds-llc/bitaxe-esp-miner-c`: upstream's firmware plus the own
   - `components/asic/include/asic_common.h`: carry a result's job slot, so a V2 record can tie a nonce to its dispatch.
   - `components/stratum_v2/sv2_noise.c`, `components/stratum_v2/include/sv2_noise.h`, `components/stratum_v2/test/CMakeLists.txt`: check a certificate's validity window, and let a caller observe a connection and read why it failed, timing a frame from its first byte.
   - `main/tasks/stratum_v2_client.c`: use a V2 lease's pool, refuse work once revoked, and report its frames and timings to the attempt's record.
-  - `main/tasks/stratum_task.c`: refuse shares and stay off the pool once revoked, use a V2 lease's protocol, keep the fallback pool off while a lease is active, leave a lease's connection after a failed send, and count a lease's session that brought no work as failed, while `main/bwg/bwg_mining.c` leaves one that brings none within 25 s or answers no share for 30 s.
+  - `main/tasks/stratum_task.c`: refuse shares and stay off the pool once revoked, resolve a lease's own pool and use its protocol, note a V2 lease's worker after each run, forget which pools fell back from IPv6 when sessions start over, keep the fallback pool off while a lease is active, leave a lease's connection after a failed send, and count a lease's session that brought no work as failed, while `main/bwg/bwg_mining.c` leaves one that brings none within 25 s or answers no share for 30 s.
   - `main/CMakeLists.txt`: build the Gate's sources, including its onboarding commands and startup check, wrap the panic and core-dump seams its fatal path uses, and install the web UI's dependencies from its lockfile with `npm ci`.
   - `main/http_server/axe-os/package-lock.json`: synced with `package.json`, so `npm ci` installs exactly it.
   - `main/tasks/stratum_v1_client.c`: use a lease's pool, and leave the pool once revoked.
