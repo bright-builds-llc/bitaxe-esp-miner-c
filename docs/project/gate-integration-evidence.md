@@ -580,7 +580,7 @@ On 2026-11-27 the 205 ran the whole hardware campaign on `393f1714`, `master` af
 | Crash-loop guard | Three interrupt-watchdog resets paused the board `crash_loop` at 0 mV. A lease from the hold started in 11.1 s, resume cleared the streak, and one more reset didn't pause |
 | Restart guard | Never held. The test pool sends no work, and upstream now clears `pools_unavailable` only on work, so the ASIC was powered once, at 38 s, and never cycled. The property held, but the guard's hold wasn't exercised |
 | Fan stop | `zero_fan` ended the lease `unsafe_observation` after 11,871 ms, and the settings were restored |
-| Pools lost once, lost, unanswered | Reconnected and renewed 15 times; `control_failed` with a 19.2 s stop; `control_failed` about 37 s after the fault with a 19.6 s stop |
+| Pools lost once, lost, unanswered | Reconnected and renewed 15 times; `control_failed` with a 19.2 s stop; `control_failed` within about 6 s of the fault with a 19.6 s stop |
 | Pool stops reading and sending | **Regressed**, three times out of three: the lease ran its 313 s with no work after the fault, ending `restoration_requested`. Before the merge it ended `control_failed` about 100 s after the fault |
 | V2 fixture killed or stopped | `control_failed` in both |
 | Silent and quiet pool Starts | Both refused "Lease did not reach work within 25000 ms", and the board ended paused with its core off |
@@ -593,7 +593,7 @@ On 2026-11-27 the 205 ran the whole hardware campaign on `393f1714`, `master` af
 |---|---|
 | Pool stops reading and sending, twice | The board left the stalled connection 30 s after the fault, then three connections without work, and the lease ended `control_failed` about 110 s after the fault, with stops of 29,959 ms and 29,543 ms |
 | Lost once, lost | As on `393f1714`: 208 shares accepted after the reconnect; `control_failed` with a 19,460 ms stop |
-| Unanswered | `control_failed` about 37 s after the fault, on the rerun. The first run's reconnect, 0.1 s after the fault, reached the test pool's listener before it closed, and that lease mined on to its end. The test pool closes its listener after dropping the connection, so this is its race, not the board's |
+| Unanswered | `control_failed` on the rerun, closing 4.4 s after the board's last share. The first run's reconnect, 0.1 s after the fault, reached the test pool's listener before it closed, and that lease mined on to its end. The test pool closes its listener after dropping the connection, so this is its race, not the board's |
 | V2 fixture killed or stopped | `control_failed` in both |
 | Silent and quiet pool Starts | As on `393f1714` |
 
@@ -680,6 +680,76 @@ Non-claims:
 - **One BM1370 board, once**, with the same test pool and the same limits as the 205's run: V1, off a lease, one fixed job, shares unchecked, sessions dropped on a timer.
 - **Not run on this merge, on either board:** the ten minutes of hashing that clears the count, and failed starts on a silent chip.
 - **Times** come from the board's own log, saved at the hold and after the resume, and from a 2 s poll. One poll just after the resume read the old reason beside `active`, and the next, 2 s later, read it cleared.
+
+## The merge of upstream's `5878ab9f` on the 205
+
+From 22:47 on 2026-12-10 to 01:33 the next day, the 205 ran the whole hardware campaign on `693fc3c3`, the tip of `sync-upstream-20261207`, which merges upstream's `5878ab9f` (`docs/project/upstream-merge-5878ab9f.md`). The image was built with ESP-IDF 6.0.3 from a fresh worktree with the test authority's trust (`esp-miner.bin` SHA-256 `964334e347fd22e5dd45af4636656f7112da1b2ce38468b78b43561c0e29ab09`) and flashed after a base-MAC match. It took 2 h 46 min, with the 601 off USB. The restart-guard step now runs the test that reaches the hold.
+
+| Check | Result on `693fc3c3` |
+|---|---|
+| Harness, 11 scenarios | Each ended at baseline, restoration `confirmed` or, for `connect`, not required. Start replies 11.1 to 11.4 s. `lease_stop` stopped in 19,969 ms, and mining took 17 accepted and 0 rejected, stopping in 30,566 ms |
+| Close probe | 600 rounds, 0 failures |
+| Restoration pages | 0 failures, `reboot` among them |
+| Acceptance | All 13 plans ended with 0 failures: the normal attempt twice, diagnostic, foreground, heartbeat, the 600 s soak and cadence passed, with 0 telemetry frames dropped, and the core-dump self-test ended `complete`. Its dump was read back afterwards, naming the self-test's own abort |
+| V2 | Wrong authority rejected `authority_verified/authentication/wrong_authority`, cancel cancelled, and channel accepted, through the harness. The pages' Noise, channel and share were accepted. The harness share submitted and acknowledged 3, the page's 1. The first plain Noise run failed `fixture_not_ready` on the fixture's slow first launch, as in the last campaign, and its rerun was accepted |
+| Crash-loop guard | Three interrupt-watchdog resets paused the board `crash_loop` at 0 mV. A lease from the hold started in 11.1 s and stopped in 19,622 ms, resume restored hashing, the streak cleared, and one more reset didn't pause. The guard check passed |
+| Restart guard | Held. The board's log counted five failed runs at 89, 185, 311, 497 and 804 s of uptime, each hashing for about 38 s, with the core off about 17 s after both pools were lost. Its next pool line came 30.3, 60.6, 120.1 and 240.6 s after the first four. The fifth read `pauseReason` `restart_guard` with the core off after 35 connections, 5 of them with work, and none came in the next 150 s. A lease from the hold started in 11,179 ms and stopped in 19,970 ms, the pause returned after it, and a resume with the board's own pools brought hashing back in about 12 s |
+| Fan stop | `zero_fan` ended the lease `unsafe_observation` after 11,847 ms, and the settings were restored |
+| Pool lost once | Reconnected, renewed 15 times, and 224 shares were accepted after the fault |
+| Pool lost, unanswered | `control_failed` in both, within about 6 s of the fault, with stops of 19,670 and 20,109 ms |
+| Pool stops reading and sending, twice | The board left the stalled connection 32 and 31 s after the fault, then three connections without work, and the lease ended `control_failed` about 112 s after the fault. Stops 26,347 and 26,799 ms |
+| V2 fixture killed | `control_failed` as the fixture died, with a 19,168 ms stop |
+| V2 fixture stopped | In the run the lease ended `lease_expired`, not `control_failed`: the attempt reached its 180 s limit having sent 15 shares, short of the count that ends it. Stop 26,685 ms. A rerun ended `control_failed` 137 s into the lease, closing as it sent its last share, with a 23,588 ms stop |
+| Silent and quiet pool Starts | Both refused "Lease did not reach work within 25000 ms", with the chip ready and no work received, and the board ended paused with its core off |
+
+A frozen V2 fixture has two ways to end, both the record's own: its 16 shares filling (`BWG_V2_MAX_SHARES`) or 180 s passing (`BWG_V2_SHARE_LIMIT_MS`). This board sends the fixture a share about every 9 s, so which comes first varies by run. The three runs before this merge closed on their last share 127 to 172 s into the lease, so the 180 s limit was never far off.
+
+Upstream's new stop on 3 s without a temperature reading (#2058) never fired: the 40 board logs the run saved, holding 26 lease starts, have no "sensor not responding" line and no lease ended on a hardware fault.
+
+The board ended paused on `693fc3c3`, with `mineOnBoot` 0, its core off, the pools matching the saved copy and Wi-Fi up.
+
+**A correction.** The section on the `3a531c1` merge on the 205 said twice that the unanswered pool's lease ended "about 37 s after the fault". That figure subtracted the test's clock from the board's uptime. The board's log closed those leases 6.5 and 4.4 s after its last share, and the test's poll saw the first stopping within 6 s of the fault, as it saw this one. Those two lines now say so.
+
+Non-claims:
+- **Only the 205**, one BM1366 board, once, against test pools and fixtures. No real pool was stalled.
+- **The unanswered fault wasn't produced as named.** The test host answered its own probe after the listener closed, as on this host before, so this shows a refused reconnect, not one that times out.
+- **The restart guard's hold** used the test pool described above: V1, off a lease, one fixed job, shares unchecked, sessions dropped on a timer. The ten minutes of hashing that clears the count and failed starts on a silent chip weren't run.
+- **Not run, from the merge note's list of new cases:** a V2 lease soon after boot, an OTA during a lease, a lease through a gap in temperature readings, and the Gate's limits on a board whose version name differs from its model.
+- **Not run:** the certificate-date refusal (host tests only), the startup mark-valid check on a fresh image, and the ASIC difficulty after a stop and restart.
+
+## The merge of upstream's `5878ab9f` on the 601
+
+From 19:28 to 22:24 on 2026-12-18, the 601 ran the same campaign on the same image of `693fc3c3` (`esp-miner.bin` SHA-256 `964334e347fd22e5dd45af4636656f7112da1b2ce38468b78b43561c0e29ab09`), flashed after a base-MAC match over `be7c0895`. It took 2 h 56 min, with the 205 off USB. Every step passed on its first run, so nothing was rerun.
+
+| Check | Result on `693fc3c3` |
+|---|---|
+| Harness, 11 scenarios | Each ended at baseline, restoration `confirmed` or, for `connect`, not required. Start replies 10.3 to 10.4 s. `lease_stop` stopped in 47,267 ms, and mining took 20 accepted and 0 rejected, stopping in 48,022 ms |
+| Close probe | 600 rounds, 0 failures |
+| Restoration pages | 0 failures, `reboot` among them |
+| Acceptance | All 13 plans ended with 0 failures: the normal attempt twice, diagnostic, foreground, heartbeat, the 600 s soak and cadence passed, with 0 telemetry frames dropped, and the core-dump self-test ended `complete`. Its dump was read back afterwards, naming the self-test's own abort |
+| V2 | Plain Noise accepted, wrong authority rejected `authority_verified/authentication/wrong_authority`, cancel cancelled, and channel accepted, through the harness. The pages' Noise, channel and share were accepted. The harness share submitted and acknowledged 1, as did the page's |
+| Crash-loop guard | Three interrupt-watchdog resets paused the board `crash_loop` at 19 mV. A lease from the hold started in 10.3 s and stopped in 48,969 ms, resume restored hashing, the streak cleared, and one more reset didn't pause. The guard check passed |
+| Restart guard | Held. The board's log counted five failed runs at 88, 183, 308, 493 and 798 s of uptime, each hashing for about 38 s, with the core off about 16 s after both pools were lost. Its next pool line came 30.0, 60.7, 120.1 and 240.6 s after the first four. The fifth read `pauseReason` `restart_guard` with the core off after 35 connections, 5 of them with work, and none came in the next 150 s. A lease from the hold started in 10,439 ms and stopped in 48,171 ms, the pause returned after it, and a resume with the board's own pools brought hashing back within about 13 s |
+| Fan stop | `zero_fan` ended the lease `unsafe_observation` after 13,025 ms, and the settings were restored |
+| Pool lost once | Reconnected, renewed 15 times, and 197 shares were accepted after the fault |
+| Pool lost, unanswered | `control_failed` in both, within about 5 s of the fault, with stops of 47,500 and 47,520 ms |
+| Pool stops reading and sending, twice | The board left the stalled connection 30.5 s after the fault both times, then three connections without work, and the lease ended `control_failed` about 110 s after the fault. Stops 48,144 and 47,666 ms |
+| V2 fixture killed | `control_failed` as the fixture died, with a 47,928 ms stop |
+| V2 fixture stopped | `control_failed` 77 s into the lease, closing as it sent its last share, with a 47,899 ms stop |
+| Silent and quiet pool Starts | Both refused "Lease did not reach work within 25000 ms", with the chip ready and no work received, and the board ended paused with its core at 19 mV |
+
+The frozen V2 fixture didn't come near the 180 s limit that the 205's run reached: this board filled the record's 16 shares 77 s into the lease.
+
+Upstream's stop on 3 s without a temperature reading (#2058) never fired here either: the 37 board logs the run saved, holding 24 lease starts, have no "sensor not responding" line and no lease ended on a hardware fault.
+
+The board ended paused on `693fc3c3`, with `mineOnBoot` 0, its core at 19 mV, the pools matching the saved copy and Wi-Fi up.
+
+Non-claims:
+- **Only the 601**, one BM1370 board, once, against test pools and fixtures. No real pool was stalled.
+- **The unanswered fault wasn't produced as named.** The test host answered its own probe after the listener closed, as on the 205, so this shows a refused reconnect, not one that times out.
+- **The restart guard's hold** used the same test pool as the 205's: V1, off a lease, one fixed job, shares unchecked, sessions dropped on a timer. The ten minutes of hashing that clears the count and failed starts on a silent chip weren't run.
+- **Not run, from the merge note's list of new cases:** a V2 lease soon after boot, an OTA during a lease, a lease through a gap in temperature readings, and the Gate's limits on a board whose version name differs from its model.
+- **Not run:** the certificate-date refusal (host tests only), the startup mark-valid check on a fresh image, and the ASIC difficulty after a stop and restart.
 
 ## Differences from Rust
 

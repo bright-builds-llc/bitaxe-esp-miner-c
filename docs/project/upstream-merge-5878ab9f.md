@@ -2,7 +2,7 @@
 
 Branch `sync-upstream-20261207` merges `upstream/master` at `5878ab9f` into the fork at `b48fa48e`: 27 upstream commits past the merge at `3a531c1`, from #2122 to #2058 (99 files, 5,491 lines added and 1,011 removed). This note names what they touch in the fork, how the port resolved it and which checks it invalidates, as the sync policy asks. The branch hasn't reached `master`, and that step is the owner's call.
 
-**Evidence:** on the merged tree, on macOS on 2026-12-07, the BWG host tests passed plain and under sanitizers (699 run, 699 passed), the firmware built on ESP-IDF 6.0.3 (`esp-miner.bin` 3,000,816 bytes, 28% of the 4 MiB app slot free), the unit-test firmware built with every test file in it and no warnings, the web UI's unit tests passed (137 of 137), and the Bright Builds checks passed. CI on the branch at `320b0126` passed all four workflows: the firmware build, the unit tests under QEMU (311 tests, no failures, none ignored), the web UI's tests (137 of 137), the BWG host tests with Linux gcc and the Bright Builds checks. **Non-claims:** nothing on this branch has run on a board, and none of the hardware evidence in `gate-integration-evidence.md` covers it. The unit tests ran only in CI, since QEMU isn't installed on the build machine. Upstream's web UI and documentation changes weren't read beyond the conflicting files, and upstream's pull requests were read at their state on 2026-12-07.
+**Evidence:** on the merged tree, on macOS on 2026-12-07, the BWG host tests passed plain and under sanitizers (699 run, 699 passed), the firmware built on ESP-IDF 6.0.3 (`esp-miner.bin` 3,000,816 bytes, 28% of the 4 MiB app slot free), the unit-test firmware built with every test file in it and no warnings, the web UI's unit tests passed (137 of 137), and the Bright Builds checks passed. CI on the branch passed all four workflows at `320b0126`, and again at `693fc3c3` after the fork's V2 tests moved: the firmware build, the unit tests under QEMU (311 tests, no failures, none ignored), the web UI's tests (137 of 137), the BWG host tests with Linux gcc and the Bright Builds checks. Both boards then passed the whole hardware campaign on `693fc3c3`, the 205 on 2026-12-10 and the 601 on 2026-12-18; see the two sections on this merge in `gate-integration-evidence.md` and "What the campaign covered" below. **Non-claims:** each board ran the campaign once, against test pools and fixtures, and the four new cases below weren't tried. The unit tests ran only in CI, since QEMU isn't installed on the build machine. Upstream's web UI and documentation changes weren't read beyond the conflicting files, and upstream's pull requests were read at their state on 2026-12-07.
 
 ## Conflicts and how the port resolved them
 
@@ -36,6 +36,16 @@ Nine files conflicted, in 15 hunks. Thirteen other files the fork touches merged
 - **New to try:** a V2 lease soon after boot, an OTA during a lease, a lease through a gap in temperature readings, and the Gate's limits on a board whose version name differs from its model.
 
 Upstream left the fan path alone, and its certificate-date check is unchanged, so the fan qualification stands.
+
+### What the campaign covered
+
+Both boards ran the campaign on `693fc3c3`, and every step passed. On the 205 the plain Noise attempt and the frozen V2 fixture each needed a rerun, for the test's reasons its section gives.
+
+- **Pool path, V1:** rerun on both. Leases reached work and took shares with none rejected, a silent and a quiet pool were refused at 25 s, a stalled pool was left, lost pools ended the lease, and the restart guard held after five failed runs.
+- **ASIC path:** the leases, their stops and the acceptance plans reran on both, with stops of 19 to 31 s on the 205 and 47 to 49 s on the 601, in line with the last campaign. Nothing fed the chip's receive path a bad frame, so the new rule for a poll without a frame has its host tests only.
+- **V2 path:** the Noise handshake, the wrong authority, cancel, channel and share records reran on both, as did a killed and a frozen fixture. The certificate-date refusal has its host tests only, and nothing sent a frame of more than one Noise chunk on purpose.
+- **Platform:** the cadence qualification passed with no frame dropped, and the crash-loop guard paused and recovered, on both. The startup check on a fresh image and an upload's hold on PSRAM weren't run.
+- **New to try:** none of the four was run. The sensor-loss stop (#2058) never fired in either board's logs, across 50 lease starts.
 
 ## Upstream's stalled-pool pull requests
 
