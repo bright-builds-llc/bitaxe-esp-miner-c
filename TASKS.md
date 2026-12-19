@@ -4,7 +4,7 @@ The fork's list of open work, one line per item: its state, what unblocks it, an
 
 ## In progress
 
-- `task-upstream-sync-9024420a`: on 2026-12-19 the owner said to merge upstream's `9024420a` (`v2.16.0rc0`) and follow it to ESP-IDF 6.1. Branch `sync-upstream-20261219` holds the merge and passes the host-side checks on v6.1. Next: CI on the branch, the campaign on both boards built with v6.1, then the owner's word to bring it to `master`. See `docs/project/upstream-merge-9024420a.md`.
+- `task-upstream-sync-9024420a`: on 2026-12-19 the owner said to merge upstream's `9024420a` (`v2.16.0rc0`) and follow it to ESP-IDF 6.1. Branch `sync-upstream-20261219` holds the merge and passes the host-side checks and CI on v6.1. Next: the campaign on both boards with an image built on v6.1, then the owner's word to bring it to `master`. See `docs/project/upstream-merge-9024420a.md`.
 
 ## Deferred
 
