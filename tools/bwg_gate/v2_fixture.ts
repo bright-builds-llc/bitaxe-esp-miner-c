@@ -30,13 +30,14 @@ function stopWithParent(child: ChildProcess) {
   });
 }
 
-/** The Noise mode's bounds are fixed by the fixture, and it writes its readiness to its root. */
+/** The Noise mode's bounds are fixed by the fixture, and it writes its readiness to its root. Its attempt id goes as
+ * `--attempt-id=<id>`, since its parser takes an id that begins with a hyphen for an option. */
 async function runNoise(binary: string, root: string, attempt: string, peer: string): Promise<number> {
   const listen = await routeIpv4To(peer);
   const child = spawn(binary, [
     "--mode", "noise-serial", "--listen-address", `${listen}:0`, "--expected-peer-address", peer,
     "--accept-timeout-seconds", "120", "--read-timeout-seconds", "10", "--lifetime-seconds", "150",
-    "--session-timeout-seconds", "180", "--private-root", root, "--attempt-id", attempt,
+    "--session-timeout-seconds", "180", "--private-root", root, `--attempt-id=${attempt}`,
   ], { stdio: ["ignore", "ignore", "inherit"] });
   stopWithParent(child);
   return exitCodeOf(child);
@@ -56,6 +57,7 @@ async function maybeFirstLine(stream: Readable): Promise<string | undefined> {
   return text === "" ? undefined : text;
 }
 
+/** The V2 mode reads its options as four name and value pairs, so its attempt id stays a separate argument. */
 async function runChannel(binary: string, root: string, scope: string, attempt: string, peer: string, user: string): Promise<number> {
   const listen = await routeIpv4To(peer);
   const child = spawn(binary, ["--mode", "v2-serial", "--scope", scope, "--private-root", root, "--attempt-id", attempt], {

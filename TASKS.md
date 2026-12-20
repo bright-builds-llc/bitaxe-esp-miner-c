@@ -2,10 +2,6 @@
 
 The fork's list of open work, one line per item: its state, what unblocks it, and where the detail lives. Detail stays in that doc rather than here. Delete an item when it's done, since git keeps the history.
 
-## In progress
-
-- `task-fixture-attempt-id`: `tools/bwg_gate/v2_fixture.ts` passes the fixture an attempt id that begins with a hyphen about once in 64 launches, and the fixture refuses it, so a V2 case fails `fixture_not_ready` without reaching the board. Pass it as `--attempt-id=<id>` and make the campaign's Noise step fail when a case doesn't start. Both boards' campaigns are done, so nothing holds it now. See "The merge of upstream's `9024420a` on the 601" in `docs/project/gate-integration-evidence.md`.
-
 ## Deferred
 
 - `task-upstream-mark-valid`: open the mark-valid offer (an issue, linking branch `offer/mark-valid-after-startup`). The owner deferred it on 2026-11-28, and it posts publicly, so it waits for the owner's word. See "Offer: mark valid after startup" in `docs/project/upstream-candidates.md`.
