@@ -778,17 +778,59 @@ From 13:33 to 16:30 on 2026-12-19, the 601 ran the whole hardware campaign on `a
 
 **The fourth restart-guard run was longer** because its work arrived on the fallback pool's session. The primary's probe failed once and succeeded 30 s later, and the board's log reads "Primary pool 0 received work! Switching from fallback.", so that run had two sessions with work where the others had one. Upstream's handover did that, off a lease, and the guard still counted the run as failed when both pools were lost.
 
-**The two cases that didn't start, and a correction.** `tools/bwg_gate/v2_fixture.ts` hands the fixture a random base64url attempt id as a separate argument. About one id in 64 begins with a hyphen, which the fixture's argument parser reads as an option and refuses, so the fixture exits before it listens and the host reports `fixture_not_ready`. That happened to cancel and to the page's Noise here, and the step still reported exit 0. The fixture's saved error output shows the same refusal for the 205's plain Noise run in both earlier merge campaigns, which their sections blamed on a slow first launch. Those two lines now give this cause. The tool isn't fixed yet, since the campaign's tools must match the image's commit until the 205 has run (`task-fixture-attempt-id`).
+**The two cases that didn't start, and a correction.** `tools/bwg_gate/v2_fixture.ts` hands the fixture a random base64url attempt id as a separate argument. About one id in 64 begins with a hyphen, which the fixture's argument parser reads as an option and refuses, so the fixture exits before it listens and the host reports `fixture_not_ready`. That happened to cancel and to the page's Noise here, and the step still reported exit 0. The fixture's saved error output shows the same refusal for the 205's plain Noise run in both earlier merge campaigns, which their sections blamed on a slow first launch. Those two lines now give this cause. The tool wasn't fixed during the campaign, since its tools must match the image's commit until both boards have run (`task-fixture-attempt-id`).
 
 Upstream's stop on 3 s without a temperature reading (#2058) never fired: the saved logs, holding 24 lease starts, have no "sensor not responding" line and no lease ended on a hardware fault.
 
 The board ended paused on `a01c3e56`, with `mineOnBoot` 0, its core at 19 mV, the pools matching the saved copy and Wi-Fi up.
 
 Non-claims:
-- **Only the 601**, one BM1370 board, once, against test pools and fixtures. No real pool was stalled. The 205 hasn't run this image.
+- **Only the 601**, one BM1370 board, once, against test pools and fixtures. No real pool was stalled.
 - **The bootloader is the board's earlier one.** A bootloader built with v6.1 hasn't run on a board, and neither has the startup mark-valid check on a fresh image or a rollback.
 - **The IPv6 path wasn't exercised.** The campaign's pools are IPv4 addresses, so no lease resolved a host name, tried IPv6 or fell back from it.
 - **The AxeOS password stayed unset,** so the campaign's API calls and the telemetry socket ran without the new authentication.
+- **The unanswered fault wasn't produced as named.** The test host answered its own probe after the listener closed, as before, so this shows a refused reconnect, not one that times out.
+- **The restart guard's hold** used the same test pool as before: V1, off a lease, one fixed job, shares unchecked, sessions dropped on a timer. The ten minutes of hashing that clears the count and failed starts on a silent chip weren't run.
+- **Not run, from the merge note's list of new cases:** a lease to a host name with an AAAA record, the campaign's scripts against a board with a password set, a silent pool off a lease up to the hold, and a TLS pool against the new CA bundle.
+- **Not run:** the certificate-date refusal (host tests only), and the ASIC difficulty after a stop and restart.
+
+## The merge of upstream's `9024420a` on the 205
+
+From 16:38 to 19:24 on 2026-12-19, the 205 ran the same campaign on the same image of `a01c3e56` (`esp-miner.bin` SHA-256 `b18a9a66975be7a92838917c9b34e522affc1dd9424c48ef7cdb7a78cb9e3f8a`), built with ESP-IDF 6.1 and flashed after a base-MAC match over `693fc3c3`. The flash wrote the partition table and the app, so the board kept the bootloader it had. It took 2 h 46 min, with the 601 off USB. Every step ended with exit 0 and, unlike on the 601, every V2 case started in the run. One case was rerun at 19:27, the frozen V2 fixture, for the reason in its row.
+
+| Check | Result on `a01c3e56` |
+|---|---|
+| Harness, 11 scenarios | Each ended at baseline, restoration `confirmed` or, for `connect`, not required. Start replies 11.2 to 11.3 s. `lease_stop` stopped in 19,426 ms, and mining took 26 accepted and 0 rejected, stopping in 33,172 ms |
+| Close probe | 600 rounds, 0 failures |
+| Restoration pages | 0 failures across 8 scenarios, `reboot` among them |
+| Acceptance | All 13 plans ended with 0 failures: the normal attempt twice, diagnostic, foreground, heartbeat, the 600 s soak and cadence passed, with 0 telemetry frames dropped, and the core-dump self-test ended `complete` after a panic reset. Its dump, 55,232 bytes, was read back afterwards and decoded, naming the self-test's own abort |
+| V2 | Plain Noise accepted, wrong authority rejected `authority_verified/authentication/wrong_authority`, cancel cancelled with `cleanup/authority_lost/cancel_requested`, and channel accepted, through the harness. The pages' Noise, channel and share were accepted. The harness share submitted and acknowledged 1, as did the page's |
+| Crash-loop guard | Three interrupt-watchdog resets paused the board `crash_loop` at 0 mV. A lease from the hold started in 11.1 s and stopped in 19,644 ms, resume restored hashing, the streak cleared, and one more reset didn't pause. The guard check passed |
+| Restart guard | Held. The board's log counted five failed runs at 89, 185, 311, 497 and 803 s of uptime, each hashing for about 37 s, with the core off about 17 s after both pools were lost. Its next pool line came 30.3, 60.5, 120.2 and 240.5 s after the first four. The fifth read `pauseReason` `restart_guard` with the core off after 37 connections, 5 of them with work, and none came in the next 150 s. A lease from the hold started in 11,168 ms and stopped in 20,012 ms, the pause returned after it, and a resume with the board's own pools brought hashing back in about 12 s |
+| Fan stop | `zero_fan` ended the lease `unsafe_observation` after 11,843 ms, and the settings were restored |
+| Pool lost once | Reconnected, renewed 15 times, and 205 shares were accepted after the fault, of 235 with 0 rejected |
+| Pool lost, unanswered | `control_failed` in both, within about 6 s of the fault, with stops of 19,934 and 19,673 ms |
+| Pool stops reading and sending, twice | The board left the stalled connection 35.4 and 30.4 s after the fault, each 30 s after its first share went unanswered, then three connections without work, and the lease ended `control_failed` about 116 and 112 s after the fault. Stops 27,362 and 26,092 ms |
+| V2 fixture killed | `control_failed` as the fixture died, with a 19,440 ms stop |
+| V2 fixture stopped | In the run the lease ended `lease_expired`, not `control_failed`: the attempt reached its 180 s limit having sent 14 shares, short of the 16 that end it. Stop 28,760 ms. The rerun ended `control_failed` about 116 s after its work arrived, closing as it sent its last share, with a 21,547 ms stop |
+| Silent and quiet pool Starts | Both refused "Lease did not reach work within 25000 ms", with the chip ready and no work received, and the board ended paused with its core off |
+
+**A lease reaches its own pool** on this board too: the test pools counted each lease's connections and shares themselves, 235 of them in the lost-once run. Unlike the 601's, all five restart-guard runs here had one session with work, so upstream's handover from the fallback pool didn't come up.
+
+**The platform under ESP-IDF 6.1.** The board reports `idfVersion` `v6.1`. The core-dump self-test panicked, wrote a dump that decoded and booted again, the crash-loop guard counted real interrupt-watchdog resets, and the cadence qualification passed its idle, USB and mining phases. The 41 board logs the run and its rerun saved hold no panic, abort, assertion or brownout line, and the error lines in them carry the same five tags as this board's last campaign, in like numbers, and one new pair, below.
+
+**The display's writes failed four times, which no earlier log of this board shows.** Each is a pair of lines, `lcd_panel.io.i2c` "i2c transaction failed" then `lcd_panel.ssd1306` failing to draw. One is in the log of the crash-loop guard's lease at 18:06, during the frequency ramp. Three are in the board's own log as read in the restart-guard step: two in its oldest boots, at 15 and 36 s of uptime, and one 166 s into that step's boot, at about 18:28. The run's other saved logs and the board's log read at 19:35, covering its last ten boots, have none. Neither do the board's 538 earlier Gate logs or the 601's logs from this campaign on the same image. No other device on the bus logged an error and no check failed. This doesn't separate ESP-IDF 6.1's I2C driver from the board's display connector, which has been loose before (`task-loose-lcd-boot`), on a board plugged back in just before this run (`task-205-display-writes`).
+
+Upstream's stop on 3 s without a temperature reading (#2058) never fired: the saved logs, holding 30 lease starts, have no "sensor not responding" line and no lease ended on a hardware fault.
+
+The board ended paused on `a01c3e56`, with `mineOnBoot` 0, its core off, the pools matching the saved copy and Wi-Fi up.
+
+Non-claims:
+- **Only the 205**, one BM1366 board, once, against test pools and fixtures. No real pool was stalled.
+- **The bootloader is the board's earlier one.** A bootloader built with v6.1 hasn't run on a board, and neither has the startup mark-valid check on a fresh image or a rollback.
+- **The IPv6 path wasn't exercised.** The campaign's pools are IPv4 addresses, so no lease resolved a host name, tried IPv6 or fell back from it.
+- **The AxeOS password stayed unset,** so the campaign's API calls and the telemetry socket ran without the new authentication.
+- **The display wasn't looked at,** so the failed writes' effect on the screen isn't known, and the saved logs cover only part of the run.
 - **The unanswered fault wasn't produced as named.** The test host answered its own probe after the listener closed, as before, so this shows a refused reconnect, not one that times out.
 - **The restart guard's hold** used the same test pool as before: V1, off a lease, one fixed job, shares unchecked, sessions dropped on a timer. The ten minutes of hashing that clears the count and failed starts on a silent chip weren't run.
 - **Not run, from the merge note's list of new cases:** a lease to a host name with an AAAA record, the campaign's scripts against a board with a password set, a silent pool off a lease up to the hold, and a TLS pool against the new CA bundle.
