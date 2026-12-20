@@ -1,0 +1,279 @@
+#include "bwg_relay.h"
+
+#include <math.h>
+#include <stdatomic.h>
+#include <string.h>
+#include <time.h>
+
+#include "bwg_mining.h"
+#include "esp_app_desc.h"
+#include "esp_crt_bundle.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "esp_transport_ssl.h"
+#include "esp_transport_ws.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "nvs.h"
+#include "pool.h"
+
+#ifndef BWG_RELAY_HOST
+#define BWG_RELAY_HOST ""
+#endif
+
+#define RELAY_STACK_BYTES 14336
+#define PAIR_MAX_SECONDS 300
+#define IO_TIMEOUT_MS 5000
+#define SAMPLE_INTERVAL_MS 10000
+#define RELAY_KEY "relay_host"
+
+static const char *TAG = "bwg_relay";
+static const char HOST[] = BWG_RELAY_HOST;
+static const bwg_identity_t *s_identity;
+static GlobalState *s_state;
+static QueueHandle_t s_requests;
+static QueueHandle_t s_replies;
+static _Atomic bool s_synchronized;
+static _Atomic bool s_enabled;
+
+void bwg_tls_note_ntp_sync(void)
+{
+    atomic_store(&s_synchronized, true);
+}
+
+bool bwg_tls_required(void)
+{
+    return sizeof(HOST) > 1;
+}
+
+bool bwg_tls_time_ready(void)
+{
+    return atomic_load(&s_synchronized) && time(NULL) > 1704067200;
+}
+
+static uint64_t now_ms(void)
+{
+    return (uint64_t)esp_timer_get_time() / 1000;
+}
+
+// Never resume if this image points at a different deployment.
+static bool stored_pairing(void)
+{
+    nvs_handle_t store;
+    if (nvs_open("bwg_worker", NVS_READONLY, &store) != ESP_OK) {
+        return false;
+    }
+    char domain[254];
+    size_t size = sizeof(domain);
+    const esp_err_t err = nvs_get_str(store, RELAY_KEY, domain, &size);
+    nvs_close(store);
+    return err == ESP_OK && size == sizeof(HOST) && memcmp(domain, HOST, size) == 0;
+}
+
+static bool persist_pairing(bool enabled)
+{
+    nvs_handle_t store;
+    if (nvs_open("bwg_worker", NVS_READWRITE, &store) != ESP_OK) {
+        return false;
+    }
+    const esp_err_t err = enabled ? nvs_set_str(store, RELAY_KEY, HOST) : nvs_erase_key(store, RELAY_KEY);
+    const bool ok = (!enabled && err == ESP_ERR_NVS_NOT_FOUND) || (err == ESP_OK && nvs_commit(store) == ESP_OK);
+    nvs_close(store);
+    return ok && stored_pairing() == enabled;
+}
+
+void bwg_relay_usb_line(void *ctx, const uint8_t *line, size_t len)
+{
+    if (!atomic_load(&s_enabled)) {
+        return;
+    }
+    char nonce[BWG_DIGEST_TEXT_SIZE] = {0};
+    if (bwg_monitor_pair_request(line, len, HOST, nonce) ||
+        (len == sizeof("bwg-unpair\n") - 1 && memcmp(line, "bwg-unpair\n", len) == 0)) {
+        // Copy only the nonce. An empty nonce asks the local client to forget the pairing.
+        xQueueOverwrite(s_requests, nonce);
+    }
+}
+
+bool bwg_relay_take_reply(char reply[BWG_MONITOR_REPLY_BYTES])
+{
+    return atomic_load(&s_enabled) && xQueueReceive(s_replies, reply, 0) == pdTRUE;
+}
+
+static uint32_t milli(float value)
+{
+    return isfinite(value) && value > 0 && value <= 4294967 ? (uint32_t)(value * 1000.0) : 0;
+}
+
+static bool send_sample(esp_transport_handle_t socket, uint32_t sequence)
+{
+    const SystemModule *system = &s_state->SYSTEM_MODULE;
+    const PoolSession *session = POOL_get_active_session(s_state);
+    const bwg_monitor_sample_t sample = {
+        .sequence = sequence,
+        .hashrate_mh = milli(system->current_hashrate),
+        .power_mw = milli(s_state->POWER_MANAGEMENT_MODULE.power),
+        .temperature_milli_c = milli(s_state->POWER_MANAGEMENT_MODULE.chip_temp_avg),
+        .fan_rpm = s_state->POWER_MANAGEMENT_MODULE.fan_rpm,
+        .accepted = session ? (uint32_t)session->shares_accepted : 0,
+        .rejected = session ? (uint32_t)session->shares_rejected : 0,
+        .uptime_s = (uint32_t)system->uptime_seconds,
+        .mining = strcmp(bwg_mining_activity(s_state), "active") == 0,
+        .firmware = esp_app_get_description()->version,
+        .model = s_state->DEVICE_CONFIG.board_version,
+    };
+    uint8_t bytes[BWG_MONITOR_FRAME_BYTES];
+    size_t len = bwg_monitor_telemetry(&sample, bytes);
+    return len && esp_transport_write(socket, (char *)bytes, len, IO_TIMEOUT_MS) == (int)len;
+}
+
+static bwg_monitor_kind_t receive(esp_transport_handle_t socket, char nonce[BWG_DIGEST_TEXT_SIZE])
+{
+    uint8_t frame[BWG_MONITOR_FRAME_BYTES];
+    int used = esp_transport_read(socket, (char *)frame, sizeof(frame), IO_TIMEOUT_MS);
+    const int len = esp_transport_ws_get_read_payload_len(socket);
+    if (used <= 0 || len < used || len > (int)sizeof(frame) ||
+        !esp_transport_ws_get_fin_flag(socket) || esp_transport_ws_get_read_opcode(socket) != WS_TRANSPORT_OPCODES_BINARY) {
+        return BWG_MONITOR_INVALID;
+    }
+    while (used < len) {
+        const int next = esp_transport_read(socket, (char *)frame + used, len - used, IO_TIMEOUT_MS);
+        if (next <= 0) {
+            return BWG_MONITOR_INVALID;
+        }
+        used += next;
+    }
+    return bwg_monitor_parse(frame, len, nonce);
+}
+
+static bwg_monitor_kind_t relay_session(esp_transport_handle_t socket)
+{
+    char nonce[BWG_DIGEST_TEXT_SIZE];
+    if (receive(socket, nonce) != BWG_MONITOR_CHALLENGE) {
+        return BWG_MONITOR_INVALID;
+    }
+    uint8_t bytes[BWG_MONITOR_FRAME_BYTES];
+    size_t len = bwg_monitor_auth(s_identity, HOST, nonce, bytes);
+    if (!len || esp_transport_write(socket, (char *)bytes, len, IO_TIMEOUT_MS) != (int)len) {
+        return BWG_MONITOR_INVALID;
+    }
+    bwg_monitor_kind_t response = receive(socket, nonce);
+    if (response != BWG_MONITOR_READY) {
+        return response;
+    }
+    if (!stored_pairing() && !persist_pairing(true)) {
+        ESP_LOGW(TAG, "Cannot save relay pairing");
+        return BWG_MONITOR_INVALID;
+    }
+    uint64_t next_sample_ms = 0;
+    uint32_t sequence = 0;
+    while (uxQueueMessagesWaiting(s_requests) == 0 && s_state->SYSTEM_MODULE.is_connected) {
+        const int ready = esp_transport_poll_read(socket, 500);
+        if (ready < 0) {
+            break;
+        }
+        if (ready > 0) {
+            response = receive(socket, nonce);
+            return response == BWG_MONITOR_REVOKED ? response : BWG_MONITOR_INVALID;
+        }
+        const uint64_t now = now_ms();
+        if (now >= next_sample_ms) {
+            if (!send_sample(socket, ++sequence)) {
+                break;
+            }
+            next_sample_ms = now + SAMPLE_INTERVAL_MS;
+        }
+    }
+    return BWG_MONITOR_READY;
+}
+
+static bwg_monitor_kind_t connect_relay(void)
+{
+    if (!bwg_tls_time_ready() || !s_state->SYSTEM_MODULE.is_connected) {
+        return BWG_MONITOR_INVALID;
+    }
+    esp_transport_handle_t tls = esp_transport_ssl_init();
+    if (!tls) {
+        return BWG_MONITOR_INVALID;
+    }
+    esp_transport_ssl_crt_bundle_attach(tls, esp_crt_bundle_attach);
+    esp_transport_ssl_set_common_name(tls, HOST);
+    esp_transport_handle_t socket = esp_transport_ws_init(tls);
+    bwg_monitor_kind_t result = BWG_MONITOR_INVALID;
+    if (socket) {
+        const esp_transport_ws_config_t settings = {.ws_path = "/api/relay"};
+        if (esp_transport_ws_set_config(socket, &settings) == ESP_OK &&
+            esp_transport_connect(socket, HOST, 443, IO_TIMEOUT_MS) == 0) {
+            result = relay_session(socket);
+        }
+        esp_transport_close(socket);
+        esp_transport_destroy(socket);
+    }
+    esp_transport_destroy(tls);
+    return result;
+}
+
+static void relay_task(void *arg)
+{
+    bool paired = stored_pairing();
+    uint64_t pending_until = 0;
+    unsigned delay_seconds = 1;
+    for (;;) {
+        char nonce[BWG_DIGEST_TEXT_SIZE];
+        TickType_t wait = paired || now_ms() < pending_until ? pdMS_TO_TICKS(delay_seconds * 1000) : portMAX_DELAY;
+        if (xQueueReceive(s_requests, nonce, wait) == pdTRUE) {
+            if (!nonce[0]) {
+                paired = false;
+                pending_until = 0;
+                char reply[BWG_MONITOR_REPLY_BYTES] = {0};
+                strlcpy(reply, persist_pairing(false) ? "BWG_UNPAIRED" : "BWG_UNPAIR_FAILED", sizeof(reply));
+                xQueueOverwrite(s_replies, reply);
+                continue;
+            }
+            char reply[BWG_MONITOR_REPLY_BYTES] = {0};
+            if (bwg_monitor_pair_reply(s_identity, HOST, nonce, reply)) {
+                xQueueOverwrite(s_replies, reply);
+                pending_until = now_ms() + PAIR_MAX_SECONDS * 1000;
+                delay_seconds = 1;
+            }
+            continue;
+        }
+        if (!paired && now_ms() >= pending_until) {
+            continue;
+        }
+        const bwg_monitor_kind_t result = connect_relay();
+        if (result == BWG_MONITOR_REVOKED || (paired && result == BWG_MONITOR_UNPAIRED)) {
+            if (!persist_pairing(false)) {
+                ESP_LOGW(TAG, "Cannot clear relay pairing");
+            }
+            paired = false;
+            pending_until = 0;
+        } else {
+            paired = stored_pairing();
+        }
+        delay_seconds = bwg_monitor_retry_seconds(result, delay_seconds);
+    }
+}
+
+void bwg_relay_start(GlobalState *state, const bwg_identity_t *identity)
+{
+    if (!bwg_tls_hostname_valid((bwg_str_t){HOST, sizeof(HOST) - 1})) {
+        return;
+    }
+    s_state = state;
+    s_identity = identity;
+    s_requests = xQueueCreate(1, BWG_DIGEST_TEXT_SIZE);
+    s_replies = xQueueCreate(1, BWG_MONITOR_REPLY_BYTES);
+    if (!s_requests || !s_replies || xTaskCreate(relay_task, "bwg relay", RELAY_STACK_BYTES, NULL, 3, NULL) != pdPASS) {
+        ESP_LOGW(TAG, "Monitoring disabled, relay task unavailable");
+        if (s_requests) {
+            vQueueDelete(s_requests);
+        }
+        if (s_replies) {
+            vQueueDelete(s_replies);
+        }
+        return;
+    }
+    atomic_store(&s_enabled, true);
+}

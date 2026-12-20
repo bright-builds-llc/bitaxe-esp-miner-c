@@ -11,6 +11,7 @@ int main(void)
     bwg_tests_possession();
     bwg_tests_trust();
     bwg_tests_lease();
+    bwg_tests_monitor();
     bwg_tests_lease_auth();
     bwg_tests_controller_session();
     bwg_tests_controller_lease();

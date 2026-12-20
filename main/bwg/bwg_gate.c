@@ -19,6 +19,7 @@
 #include "bwg_owner_watchdog.h"
 #include "bwg_provision.h"
 #include "bwg_revocation.h"
+#include "bwg_relay.h"
 #include "bwg_store.h"
 #include "bwg_writer.h"
 #include "driver/usb_serial_jtag.h"
@@ -225,6 +226,7 @@ static const bwg_link_ops_t s_link_ops = {
     .send_hello_ack = link_send_ack,
     .on_failure = link_failure,
     .on_failure_cleared = link_failure_cleared,
+    .maybe_idle_line = bwg_relay_usb_line,
 };
 
 // The Gate leaving is the only way back to local mining: a stopped device with no link and a quiet
@@ -308,6 +310,12 @@ static void writer_offer_announcement(uint64_t now, uint64_t *last_ms)
 static void writer_offer_diagnostic(uint64_t now, uint64_t *last_ms)
 {
     if (bwg_link_shared_current_epoch(&s_shared) == 0) {
+        char reply[BWG_MONITOR_REPLY_BYTES];
+        if (!s_writer.diagnostic_pending && bwg_relay_take_reply(reply)) {
+            // Drop a stale proof if a Gate session won the race with this response.
+            bwg_writer_offer_idle_line(&s_writer, reply);
+            return;
+        }
         writer_offer_announcement(now, last_ms);
         return;
     }
@@ -541,6 +549,7 @@ static void owner_task(void *arg)
     if (ready && bwg_link_init(&s_link, &s_allocator, &s_shared, &s_link_ops, commit, elf_hex) && create_tasks()) {
         ESP_LOGI(TAG, "Gate link ready");
         bwg_mark_valid_note_link_ready();
+        bwg_relay_start(s_global_state, &s_controller.identity);
         owner_run();
     }
     ESP_LOGE(TAG, "Gate link failed to start");

@@ -22,6 +22,7 @@
 #include "bwg_boot_guard.h"
 #include "bwg_evidence.h"
 #include "bwg_gate.h"
+#include "bwg_relay.h"
 #include "bwg_mark_valid.h"
 #include "bwg_panic_cutoff.h"
 #include "asic.h"
@@ -50,6 +51,7 @@ static void on_ntp_sync(struct timeval * tv)
 {
     (void) tv;
     sv2_noise_set_clock_trusted(true);
+    bwg_tls_note_ntp_sync();
     ESP_LOGI(TAG, "NTP time synchronized");
 }
 
@@ -206,7 +208,7 @@ void app_main(void)
         ESP_ERROR_CHECK(esp_netif_init());
         ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-        if (nvs_config_get_bool(NVS_CONFIG_USE_NTP)) {
+        if (nvs_config_get_bool(NVS_CONFIG_USE_NTP) || bwg_tls_required()) {
             ESP_LOGI(TAG, "Initializing SNTP");
             esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(
                 2, ESP_SNTP_SERVER_LIST("0.pool.ntp.org", "1.pool.ntp.org")
@@ -308,7 +310,7 @@ void app_main(void)
     }
 
     if (!GLOBAL_STATE.SELF_TEST_MODULE.is_active) {
-        if (sntp_initialized && stratum_needs_ntp(&GLOBAL_STATE)) {
+        if (sntp_initialized && (bwg_tls_required() || stratum_needs_ntp(&GLOBAL_STATE))) {
             if (esp_netif_sntp_sync_wait(pdMS_TO_TICKS(5000)) == ESP_ERR_TIMEOUT) {
                 ESP_LOGW(TAG, "NTP sync timed out before starting stratum; certificate validation may fail until synced");
                 log_sntp_status();

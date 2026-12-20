@@ -80,8 +80,14 @@ bool bwg_lease_renewal_parse(yyjson_val *payload, bwg_lease_renewal_t *renewal);
 /** The value rules. False is `invalid_request`. */
 bool bwg_lease_renewal_validate(const bwg_lease_renewal_t *renewal);
 
+/** True only for a lower-case DNS name with a nonnumeric final label. */
+bool bwg_tls_hostname_valid(bwg_str_t host);
+
+/** Identifies the SSL scheme on an endpoint validated by bwg_stratum_endpoint_parse. */
+bool bwg_stratum_endpoint_tls(bwg_str_t endpoint);
+
 /**
- * Splits `stratum+tcp://host:port/`. Refuses `@`, `?`, `#` or `/` in the authority, an empty host,
+ * Splits `stratum+tcp://host:port/` or `stratum+ssl://dns.name:port/`. Refuses `@`, `?`, `#` or `/` in the authority, an empty host,
  * and a port that is zero, over 65535 or not in its shortest form.
  */
 bool bwg_stratum_endpoint_parse(bwg_str_t endpoint, bwg_str_t *host, uint16_t *port);

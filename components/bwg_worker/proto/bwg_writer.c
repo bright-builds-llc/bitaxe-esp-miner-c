@@ -373,7 +373,7 @@ static bool select_diagnostic(bwg_writer_t *writer, uint64_t now_ms, bwg_writer_
     writer->diagnostic_pending = false;
     uint32_t current = current_epoch(writer);
     if (writer->epoch != 0 && current == writer->epoch) {
-        return select_framed_diagnostic(writer, now_ms, result);
+        return !writer->diagnostic_idle_only && select_framed_diagnostic(writer, now_ms, result);
     }
     return current == 0 && select_plain_diagnostic(writer, now_ms);
 }
@@ -431,6 +431,16 @@ bool bwg_writer_offer_diagnostic(bwg_writer_t *writer, const char *line)
     memcpy(writer->diagnostic_line, line, len);
     writer->diagnostic_len = len;
     writer->diagnostic_pending = true;
+    writer->diagnostic_idle_only = false;
+    return true;
+}
+
+bool bwg_writer_offer_idle_line(bwg_writer_t *writer, const char *line)
+{
+    if (current_epoch(writer) != 0 || !bwg_writer_offer_diagnostic(writer, line)) {
+        return false;
+    }
+    writer->diagnostic_idle_only = true;
     return true;
 }
 

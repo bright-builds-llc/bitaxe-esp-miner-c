@@ -2,6 +2,10 @@
 
 The fork's list of open work, one line per item: its state, what unblocks it, and where the detail lives. Detail stays in that doc rather than here. Delete an item when it's done, since git keeps the history.
 
+## Active
+
+- `task-monitoring-hardware` awaits a deployment hostname, issuer trust and supervised board sessions. Qualify the new image separately on Gamma 601 and Ultra 205 using [the monitoring checklist](docs/project/monitoring-relay.md#hardware-acceptance).
+
 ## Deferred
 
 - `task-upstream-mark-valid`: open the mark-valid offer (an issue, linking branch `offer/mark-valid-after-startup`). The owner deferred it on 2026-11-28, and it posts publicly, so it waits for the owner's word. See "Offer: mark valid after startup" in `docs/project/upstream-candidates.md`.

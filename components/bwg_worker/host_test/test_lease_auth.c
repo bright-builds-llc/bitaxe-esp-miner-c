@@ -166,6 +166,39 @@ static void sign_start(const bwg_lease_trust_t *trust, const char *binding, cons
     bwg_test_sign_lease(BWG_TEST_RFC8032_SEED, "rfc8032", binding, "start", digest, sequence, out, capacity);
 }
 
+static void endpoint_downgrade_invalidates_signature(void)
+{
+    // Arrange
+    bwg_lease_trust_t trust;
+    ASSERT_TRUE(auth_rfc8032_trust(&trust));
+    store_stub_t stub = {0};
+    const bwg_sequence_store_t store = auth_store_of(&stub);
+    start_case_t input;
+    ASSERT_TRUE(auth_start_case_open(&input, "a"));
+    const char *ssl = "stratum+ssl://pool.example.test:3334/";
+    const char *tcp = "stratum+tcp://pool.example.test:3334/";
+    input.grant.endpoint = (bwg_str_t){ssl, strlen(ssl)};
+    char digest[BWG_DIGEST_TEXT_SIZE];
+    char compact[1024];
+    ASSERT_TRUE(bwg_lease_auth_start_digest(&trust, &input.grant, digest));
+    bwg_test_sign_lease(BWG_TEST_RFC8032_SEED, "rfc8032", BINDING, "start", digest, "1", compact, sizeof(compact));
+    input.grant.authorization = (bwg_str_t){compact, strlen(compact)};
+
+    // Act
+    input.grant.endpoint = (bwg_str_t){tcp, strlen(tcp)};
+    const bwg_auth_result_t downgrade =
+        bwg_lease_auth_verify_start(&bwg_test_allocator, &trust, &store, &input.grant, BINDING, NULL);
+    input.grant.endpoint = (bwg_str_t){ssl, strlen(ssl)};
+    const bwg_auth_result_t original =
+        bwg_lease_auth_verify_start(&bwg_test_allocator, &trust, &store, &input.grant, BINDING, NULL);
+    auth_start_case_close(&input);
+
+    // Assert
+    ASSERT_EQ(downgrade, BWG_AUTH_INVALID);
+    ASSERT_EQ(original, BWG_AUTH_ACCEPTED);
+    ASSERT_EQ(stub.stores, 1);
+}
+
 static void negative_cross_session_replay(void)
 {
     // Arrange: a new context presenting a sequence at the high water.
@@ -251,6 +284,7 @@ void bwg_tests_lease_auth(void)
     BWG_RUN(negative_changed_request);
     BWG_RUN(negative_changed_context_and_identity);
     BWG_RUN(negative_replayed_sequence);
+    BWG_RUN(endpoint_downgrade_invalidates_signature);
     BWG_RUN(negative_cross_session_replay);
     BWG_RUN(negative_corrupt_high_water);
     BWG_RUN(negative_sequence_overflow);

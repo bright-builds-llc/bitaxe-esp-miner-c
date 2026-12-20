@@ -21,6 +21,8 @@
 #include "pool.h"
 #include "sodium.h"
 #include "stratum_task.h"
+#include "stratum_api.h"
+#include "bwg_relay.h"
 #include "sv2_protocol.h"
 
 // The pool client keeps 255 bytes of each. A longer value would reach the pool changed, so it's refused.
@@ -97,6 +99,9 @@ static void wipe_lease_pool(void)
 static bool install_lease_pool(const bwg_lease_pool_t *pool)
 {
     const bool is_v2 = pool->maybe_authority_key != NULL;
+    if (!bwg_lease_transport_allowed(bwg_tls_required(), is_v2, pool->tls, bwg_tls_time_ready())) {
+        return false;
+    }
     if (!copy_field(s_lease_host, pool->host) || !copy_field(s_lease_user, pool->username) ||
         (!is_v2 && !copy_field(s_lease_pass, pool->password))) {
         wipe_lease_pool();
@@ -108,6 +113,7 @@ static bool install_lease_pool(const bwg_lease_pool_t *pool)
     s_lease_pool = (PoolConfig) {
         .url = s_lease_host,
         .port = pool->port,
+        .tls = pool->tls ? BUNDLED_CRT : DISABLED,
         .user = s_lease_user,
         .pass = s_lease_pass,
         .protocol = is_v2 ? STRATUM_PROTOCOL_V2 : STRATUM_PROTOCOL_V1,

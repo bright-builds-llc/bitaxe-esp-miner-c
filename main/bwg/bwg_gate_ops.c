@@ -93,6 +93,7 @@ static bool op_start(void *ctx, const bwg_lease_grant_t *grant, bwg_lease_deadli
     const bwg_lease_pool_t pool = {
         .host = copy_counted(fields, host),
         .port = port,
+        .tls = bwg_stratum_endpoint_tls(grant->endpoint),
         .username = copy_counted(fields + LEASE_FIELD_BYTES, is_v2 ? grant->user_identity : grant->username),
         .password = copy_counted(fields + LEASE_FIELD_BYTES * 2, grant->password),
         .suggested_difficulty = grant->has_suggested_difficulty ? grant->suggested_difficulty : 0,

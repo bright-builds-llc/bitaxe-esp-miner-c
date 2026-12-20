@@ -13,6 +13,27 @@ static bwg_lease_watch_facts_t safe_running(void)
     };
 }
 
+static void secure_lease_requires_time_and_refuses_plaintext(void)
+{
+    // Arrange / Act / Assert
+    ASSERT_TRUE(bwg_lease_transport_allowed(true, false, true, true));
+    ASSERT_FALSE(bwg_lease_transport_allowed(true, false, true, false));
+    ASSERT_FALSE(bwg_lease_transport_allowed(false, false, true, false));
+    ASSERT_FALSE(bwg_lease_transport_allowed(true, false, false, true));
+    ASSERT_TRUE(bwg_lease_transport_allowed(false, false, false, false));
+    ASSERT_TRUE(bwg_lease_transport_allowed(true, true, false, false));
+    ASSERT_FALSE(bwg_lease_transport_allowed(true, true, true, true));
+}
+
+static void secure_primary_refuses_plaintext_fallback(void)
+{
+    // Arrange / Act / Assert
+    ASSERT_FALSE(bwg_fallback_transport_allowed(true, true, false));
+    ASSERT_TRUE(bwg_fallback_transport_allowed(true, true, true));
+    ASSERT_TRUE(bwg_fallback_transport_allowed(false, true, false));
+    ASSERT_TRUE(bwg_fallback_transport_allowed(true, false, false));
+}
+
 static void a_wanted_stop_reads_as_stopping_until_it_finishes(void)
 {
     // Arrange
@@ -400,6 +421,8 @@ static void a_session_whose_counts_start_over_restarts_the_wait(void)
 
 void bwg_tests_mining_rules(void)
 {
+    BWG_RUN(secure_lease_requires_time_and_refuses_plaintext);
+    BWG_RUN(secure_primary_refuses_plaintext_fallback);
     BWG_RUN(a_wanted_stop_reads_as_stopping_until_it_finishes);
     BWG_RUN(a_finished_stop_reads_as_paused);
     BWG_RUN(each_safety_hold_reads_as_safe_blocked);

@@ -6,6 +6,7 @@
 #
 # Usage: tools/build_reference_image.sh [--local] <commit> <out-dir>
 #   --local  allow a commit not on origin, for checking the script; SOURCE.txt then says "not published"
+# Optional BWG_RELAY_HOST pins the public DNS hostname and enables TLS-only Gate V1 leases.
 # Needs ESP-IDF v6.1's export.sh sourced and Node 22 or later on PATH.
 set -euo pipefail
 
@@ -69,7 +70,8 @@ done
 log="$out.build.log"
 echo "building ${full:0:7} with $idf_version; log: $log"
 mkdir -p "$build"
-if ! (cd "$tree" && BWG_TRUST_DIR="$trust_dir" idf.py -B "$build" -D SDKCONFIG="$build/sdkconfig" build) >"$log" 2>&1; then
+relay_arg="BWG_RELAY_HOST=${BWG_RELAY_HOST:-}"
+if ! (cd "$tree" && BWG_TRUST_DIR="$trust_dir" idf.py -B "$build" -D SDKCONFIG="$build/sdkconfig" -D "$relay_arg" build) >"$log" 2>&1; then
   grep -E "error:|Error at|FAILED|ninja: build stopped" "$log" | cut -c1-200 | head -20 >&2 || true
   fail "the build failed; see $log"
 fi
@@ -111,7 +113,7 @@ To rebuild:
   git checkout $full && git submodule update --init
   cp <this directory>/dependencies.lock .    # the exact managed components this build used
   . <ESP-IDF $required_idf>/export.sh
-  BWG_TRUST_DIR=\$PWD/reference/trust idf.py build
+  BWG_TRUST_DIR=\$PWD/reference/trust idf.py -D "$relay_arg" build
 
 The web UI's npm packages are installed with npm ci from the commit's package-lock.json.
 EOF

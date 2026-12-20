@@ -1,5 +1,18 @@
 #include "bwg_mining_rules.h"
 
+bool bwg_lease_transport_allowed(bool require_tls, bool is_v2, bool uses_tls, bool time_ready)
+{
+    if (is_v2) {
+        return !uses_tls;
+    }
+    return uses_tls ? time_ready : !require_tls;
+}
+
+bool bwg_fallback_transport_allowed(bool require_tls, bool secure_primary, bool secure_secondary)
+{
+    return !require_tls || !secure_primary || secure_secondary;
+}
+
 bwg_activity_t bwg_activity_of(const bwg_activity_facts_t *facts)
 {
     if (facts->stop_wanted && !facts->stopped) {

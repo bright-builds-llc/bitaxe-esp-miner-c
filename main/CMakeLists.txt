@@ -62,6 +62,7 @@ SRCS
     "./bwg/bwg_settings_digest.c"
     "./bwg/bwg_store.c"
     "./bwg/bwg_stop.c"
+    "./bwg/bwg_relay.c"
     "./bwg/bwg_telemetry_cadence.c"
     "./bwg/bwg_v2_gate.c"
     "./bwg/bwg_noise_gate.c"
@@ -139,6 +140,25 @@ PRIV_REQUIRES
 
 EMBED_FILES "http_server/recovery_page.html"
 )
+
+# Pin the only relay an idle USB pairing may opt into. The default image has no relay.
+if(BWG_RELAY_HOST)
+    if(NOT DEFINED ENV{BWG_TRUST_DIR} OR "$ENV{BWG_TRUST_DIR}" STREQUAL "")
+        message(FATAL_ERROR "Monitoring requires a provisioned Gate image")
+    endif()
+    string(LENGTH "${BWG_RELAY_HOST}" relay_host_length)
+    if(relay_host_length GREATER 253 OR NOT BWG_RELAY_HOST MATCHES "^[a-z0-9.-]+[.][a-z0-9-]*[a-z][a-z0-9-]*$")
+        message(FATAL_ERROR "BWG_RELAY_HOST must be a lowercase DNS hostname")
+    endif()
+    string(REPLACE "." ";" relay_labels "${BWG_RELAY_HOST}")
+    foreach(label IN LISTS relay_labels)
+        string(LENGTH "${label}" label_length)
+        if(label_length GREATER 63 OR NOT label MATCHES "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+            message(FATAL_ERROR "Invalid label in BWG_RELAY_HOST")
+        endif()
+    endforeach()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE "BWG_RELAY_HOST=\"${BWG_RELAY_HOST}\"")
+endif()
 
 idf_build_set_property(COMPILE_OPTIONS "-DLV_CONF_INCLUDE_SIMPLE=1" APPEND)
 

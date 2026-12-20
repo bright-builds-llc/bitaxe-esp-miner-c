@@ -121,6 +121,24 @@ static void diagnostic_is_framed_as_a_line_in_a_session(void)
     writer_fixture_deinit(&fixture);
 }
 
+static void idle_reply_never_crosses_hello(void)
+{
+    // Arrange
+    static fixture_t fixture;
+    writer_fixture_init(&fixture);
+    ASSERT_TRUE(bwg_writer_offer_idle_line(&fixture.writer, "private reply"));
+
+    // Act
+    writer_open_session(&fixture, 1, 0);
+    writer_drain(&fixture, 1);
+
+    // Assert
+    bwg_record_t records[2];
+    ASSERT_EQ(writer_parse_output(&fixture, records, 2), 1);
+    ASSERT_FALSE(bwg_writer_offer_idle_line(&fixture.writer, "private reply"));
+    writer_fixture_deinit(&fixture);
+}
+
 static void diagnostic_is_plain_text_outside_a_session(void)
 {
     // Arrange
@@ -225,6 +243,7 @@ void bwg_tests_writer(void)
     BWG_RUN(a_stale_acknowledgement_is_dropped);
     BWG_RUN(priority_is_heartbeat_then_credit_then_control_then_diagnostic);
     BWG_RUN(diagnostic_is_framed_as_a_line_in_a_session);
+    BWG_RUN(idle_reply_never_crosses_hello);
     BWG_RUN(diagnostic_is_plain_text_outside_a_session);
     BWG_RUN(diagnostic_for_a_session_the_writer_has_not_opened_is_dropped);
     BWG_RUN(credit_coalesces_and_never_repeats);

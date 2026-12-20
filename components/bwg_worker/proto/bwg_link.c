@@ -312,6 +312,9 @@ static void handle_line(bwg_link_t *link, const uint8_t *line, size_t line_len, 
         handle_record(link, &record, line_len, frame_bytes, now_ms);
         return;
     }
+    if (!link->open && link->ops.maybe_idle_line != NULL) {
+        link->ops.maybe_idle_line(link->ops.ctx, line, line_len);
+    }
     // Boot text is permissible before Hello; corrupt established input closes.
     if (link->open) {
         fail_and_close(link, status == BWG_FRAME_INTEGRITY ? BWG_LINK_FAILURE_INTEGRITY : BWG_LINK_FAILURE_ENVELOPE,

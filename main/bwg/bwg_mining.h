@@ -16,6 +16,7 @@
 typedef struct {
     const char *host;
     uint16_t port;
+    bool tls;
     const char *username;
     const char *password;
     // Zero sends no hint and never consults the saved setting.

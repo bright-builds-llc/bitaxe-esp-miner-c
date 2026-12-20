@@ -100,6 +100,7 @@ typedef struct {
     size_t control_len;
 
     bool diagnostic_pending;
+    bool diagnostic_idle_only;
     size_t diagnostic_len;
     char diagnostic_line[BWG_DIAGNOSTIC_MAX_BYTES];
 
@@ -139,6 +140,9 @@ bool bwg_writer_offer_control(bwg_writer_t *writer, uint32_t epoch, const uint8_
 
 /** Offers one diagnostic line (copied). False if it is too long or one is already waiting; the caller drops it. */
 bool bwg_writer_offer_diagnostic(bwg_writer_t *writer, const char *line);
+
+/** Queue an idle-only USB line which must never be framed into a Gate session. */
+bool bwg_writer_offer_idle_line(bwg_writer_t *writer, const char *line);
 
 /**
  * Moves output forward without waiting: continues the record in flight, else selects the next one

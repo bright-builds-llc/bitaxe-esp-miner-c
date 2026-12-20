@@ -67,6 +67,8 @@ typedef struct {
     void (*on_failure)(void *ctx, bwg_link_failure_t failure, size_t observed_bytes);
     /** A new session began, so earlier failures no longer apply. */
     void (*on_failure_cleared)(void *ctx);
+    /** Optional idle USB provisioning hook. Never receives an active session's bytes. */
+    void (*maybe_idle_line)(void *ctx, const uint8_t *line, size_t len);
 } bwg_link_ops_t;
 
 /** The receiver's state. Owned by the link task; no other task touches it. */

@@ -14,6 +14,7 @@
 #include "system.h"
 #include "bwg_revocation.h"
 #include "bwg_mining.h"
+#include "bwg_relay.h"
 #include "bwg_mining_rules.h"
 #include "bwg_v2_runtime.h"
 #include <string.h>
@@ -81,14 +82,23 @@ bool stratum_is_pool_configured(const GlobalState *gs, uint16_t pool_idx)
 // A lease mines on its grant's pool alone: no fallback task, and no second connection.
 static bool fallback_allowed(const GlobalState *gs)
 {
-    return !bwg_mining_lease_pool_active() && stratum_is_pool_configured(gs, gs->SYSTEM_MODULE.secondary_pool_index);
+    const SystemModule *system = &gs->SYSTEM_MODULE;
+    if (bwg_mining_lease_pool_active() || system->primary_pool_index >= MAX_POOLS ||
+        !stratum_is_pool_configured(gs, system->secondary_pool_index)) {
+        return false;
+    }
+    const PoolConfig *primary = &system->pools[system->primary_pool_index];
+    const PoolConfig *secondary = &system->pools[system->secondary_pool_index];
+    // A dashboard build cannot silently replace a secure primary with plaintext V1.
+    return bwg_fallback_transport_allowed(bwg_tls_required(), primary->tls != 0,
+                                         secondary->tls != 0 || secondary->protocol == STRATUM_PROTOCOL_V2);
 }
 
 // The fallback task gives way once the primary recovers, the fallback isn't forced, or a lease begins.
 static bool fallback_should_exit(const GlobalState *gs)
 {
     return (!gs->SYSTEM_MODULE.is_using_fallback && !gs->SYSTEM_MODULE.use_fallback_stratum) ||
-           bwg_mining_lease_pool_active();
+           !fallback_allowed(gs);
 }
 
 bool stratum_check_primary_handover(GlobalState *gs, uint16_t pool_idx)

@@ -205,11 +205,49 @@ static bool parse_port(const char *text, size_t len, uint16_t *port)
     return true;
 }
 
+bool bwg_tls_hostname_valid(bwg_str_t host)
+{
+    if (host.len == 0 || host.len > 253) {
+        return false;
+    }
+    size_t label_len = 0;
+    bool dotted = false;
+    bool alpha = false;
+    for (size_t i = 0; i < host.len; ++i) {
+        const char c = host.ptr[i];
+        if (c == '.') {
+            if (label_len == 0 || host.ptr[i - 1] == '-') {
+                return false;
+            }
+            label_len = 0;
+            dotted = true;
+            alpha = false;
+            continue;
+        }
+        if (c >= 'a' && c <= 'z') {
+            alpha = true;
+        } else if (!(c >= '0' && c <= '9') && !(c == '-' && label_len > 0)) {
+            return false;
+        }
+        if (++label_len > 63) {
+            return false;
+        }
+    }
+    return dotted && alpha && host.ptr[host.len - 1] != '-';
+}
+
+bool bwg_stratum_endpoint_tls(bwg_str_t endpoint)
+{
+    static const char ssl[] = "stratum+ssl://";
+    return endpoint.len >= sizeof(ssl) - 1 && memcmp(endpoint.ptr, ssl, sizeof(ssl) - 1) == 0;
+}
+
 bool bwg_stratum_endpoint_parse(bwg_str_t endpoint, bwg_str_t *host, uint16_t *port)
 {
     static const char scheme[] = "stratum+tcp://";
-    size_t scheme_len = sizeof(scheme) - 1;
-    if (endpoint.len <= scheme_len || memcmp(endpoint.ptr, scheme, scheme_len) != 0 ||
+    const size_t scheme_len = sizeof(scheme) - 1;
+    const bool tls = bwg_stratum_endpoint_tls(endpoint);
+    if (endpoint.len <= scheme_len || (!tls && memcmp(endpoint.ptr, scheme, scheme_len) != 0) ||
         endpoint.ptr[endpoint.len - 1] != '/') {
         return false;
     }
@@ -230,7 +268,7 @@ bool bwg_stratum_endpoint_parse(bwg_str_t endpoint, bwg_str_t *host, uint16_t *p
     }
     host->ptr = authority;
     host->len = colon;
-    return true;
+    return !tls || bwg_tls_hostname_valid(*host);
 }
 
 static bool parse_octet(const char *text, size_t len, uint8_t *octet)

@@ -9,6 +9,7 @@ void bwg_tests_writer(void);
 void bwg_tests_possession(void);
 void bwg_tests_trust(void);
 void bwg_tests_lease(void);
+void bwg_tests_monitor(void);
 void bwg_tests_lease_auth(void);
 void bwg_tests_controller_session(void);
 void bwg_tests_controller_lease(void);

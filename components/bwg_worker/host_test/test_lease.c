@@ -381,6 +381,31 @@ static void endpoints_follow_the_exact_rule(void)
     }
 }
 
+static void tls_requires_canonical_dns(void)
+{
+    // Arrange
+    static const char *const refused[] = {
+        "stratum+ssl://pool.Example:1/", "stratum+ssl://10.0.0.1:1/", "stratum+ssl://[::1]:1/",
+        "stratum+ssl://-a.example:1/", "stratum+ssl://a-.example:1/", "stratum+ssl://a..example:1/",
+        "stratum+ssl://a.example.:1/", "stratum+ssl://a.example:0001/", "stratum+ssl://x/a.example:1/",
+        "stratum+ssl://a.example:1/?test", "stratum+ssl://x@a.example:1/", "stratum+ssl://a.ex_ample:1/",
+        "stratum+ssl://a.example:1:1/", "stratum+ssl://abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl.example:1/",
+    };
+    const char *url = "stratum+ssl://test-1.pool.example:3334/";
+    char host[64];
+    uint16_t port;
+
+    // Act / Assert
+    ASSERT_TRUE(endpoint_ok(url, host, &port));
+    ASSERT_STREQ(host, "test-1.pool.example");
+    ASSERT_EQ(port, 3334);
+    ASSERT_TRUE(bwg_stratum_endpoint_tls((bwg_str_t){url, strlen(url)}));
+    ASSERT_FALSE(bwg_stratum_endpoint_tls((bwg_str_t){"stratum+tcp://", 14}));
+    for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); ++i) {
+        ASSERT_FALSE(endpoint_ok(refused[i], NULL, &port));
+    }
+}
+
 static bool grant_validates_with(const char *lease_id, const char *authorization, const char *username, const char *password)
 {
     char *text = malloc(4096);
@@ -478,6 +503,7 @@ void bwg_tests_lease(void)
     BWG_RUN(unknown_grant_fields_are_refused);
     BWG_RUN(window_limits_are_exact);
     BWG_RUN(endpoints_follow_the_exact_rule);
+    BWG_RUN(tls_requires_canonical_dns);
     BWG_RUN(credentials_and_identifiers_are_bounded);
     BWG_RUN(a_nul_in_a_pool_string_is_refused);
     BWG_RUN(renewal_rules_apply);

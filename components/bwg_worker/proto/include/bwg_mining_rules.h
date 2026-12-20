@@ -6,6 +6,12 @@
 
 /** The decisions `main/bwg` makes about mining, apart from the reads and effects around them. */
 
+/** Require a synchronized clock for every signed TLS lease and preserve the separate V2 protocol. */
+bool bwg_lease_transport_allowed(bool require_tls, bool is_v2, bool uses_tls, bool time_ready);
+
+/** A TLS-protected primary cannot fall back to ordinary plaintext in deployment builds. */
+bool bwg_fallback_transport_allowed(bool require_tls, bool secure_primary, bool secure_secondary);
+
 /** A lease with no safe sample for this long ends. */
 #define BWG_SAFE_SAMPLE_MAX_AGE_MS 1000
 /** The sensor's whole degrees flicker at the limit, so cooling counts as proven after this many cool readings in a row. */

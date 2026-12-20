@@ -20,6 +20,7 @@
 #include "esp_transport_ssl.h"
 #include "freertos/task.h"
 #include "bwg_mining.h"
+#include "bwg_relay.h"
 
 static const char *TAG = "stratum_v1";
 
@@ -174,6 +175,10 @@ esp_err_t stratum_v1_run(GlobalState *GLOBAL_STATE, uint16_t pool_idx, const str
     uint16_t difficulty = pool->difficulty;
     bool extranonce_subscribe = pool->extranonce_subscribe;
 
+    if (tls != DISABLED && bwg_tls_required() && !bwg_tls_time_ready()) {
+        stratum_set_pool_error(GLOBAL_STATE, pool_idx, "Waiting for NTP");
+        return ESP_ERR_INVALID_STATE;
+    }
     if (stratum_url[0] == '\0' || port == 0) {
         ESP_LOGE(TAG, "Invalid pool configuration for pool %u", pool_idx);
         return ESP_ERR_INVALID_ARG;
@@ -207,7 +212,7 @@ esp_err_t stratum_v1_run(GlobalState *GLOBAL_STATE, uint16_t pool_idx, const str
     stratum_connection_info_t conn_info = *addr;
 
     bool bare_ipv6 = strchr(stratum_url, ':') && stratum_url[0] != '[';
-    ESP_LOGI(TAG, "Connecting to: stratum+tcp://%s%s%s:%d (%s)", bare_ipv6 ? "[" : "", stratum_url, bare_ipv6 ? "]" : "", port, conn_info.host_ip);
+    ESP_LOGI(TAG, "Connecting to: stratum+%s://%s%s%s:%d (%s)", tls == DISABLED ? "tcp" : "ssl", bare_ipv6 ? "[" : "", stratum_url, bare_ipv6 ? "]" : "", port, conn_info.host_ip);
 
     // Custom CA certificates can be up to 3000 characters, so copy the whole one
     // instead of truncating it into a fixed buffer. Only needed until connect returns.
