@@ -4,7 +4,6 @@ The fork's list of open work, one line per item: its state, what unblocks it, an
 
 ## In progress
 
-- `task-upstream-sync-9024420a`: on 2026-12-19 the owner said to merge upstream's `9024420a` (`v2.16.0rc0`) and follow it to ESP-IDF 6.1. Branch `sync-upstream-20261219` holds the merge and passes the host-side checks and CI on v6.1. The 601 and the 205 both passed the campaign on `a01c3e56`, built on v6.1, on 2026-12-19. Next: the owner's word to bring the branch to `master`, knowing the 205's failed display writes are unexplained (`task-205-display-writes`). See `docs/project/upstream-merge-9024420a.md`.
 - `task-fixture-attempt-id`: `tools/bwg_gate/v2_fixture.ts` passes the fixture an attempt id that begins with a hyphen about once in 64 launches, and the fixture refuses it, so a V2 case fails `fixture_not_ready` without reaching the board. Pass it as `--attempt-id=<id>` and make the campaign's Noise step fail when a case doesn't start. Both boards' campaigns are done, so nothing holds it now. See "The merge of upstream's `9024420a` on the 601" in `docs/project/gate-integration-evidence.md`.
 
 ## Deferred
