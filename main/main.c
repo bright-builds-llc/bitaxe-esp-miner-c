@@ -214,7 +214,9 @@ void app_main(void)
                 2, ESP_SNTP_SERVER_LIST("0.pool.ntp.org", "1.pool.ntp.org")
             );
             config.start = false;
-            config.smooth_sync = true;
+            // A cold boot can start at the epoch. A smooth-sync notification does not
+            // establish that the wall clock can validate the relay certificate yet.
+            config.smooth_sync = !bwg_tls_required();
             config.server_from_dhcp = true;
             config.renew_servers_after_new_IP = true;
             config.index_of_first_server = 1; // preserve slot 0 for DHCP Option 42
