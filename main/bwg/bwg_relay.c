@@ -68,6 +68,7 @@ static bool stored_pairing(void)
 {
     nvs_handle_t store;
     if (nvs_open("bwg_worker", NVS_READONLY, &store) != ESP_OK) {
+        ESP_LOGW(TAG, "Relay storage unavailable");
         return false;
     }
     char domain[254];
@@ -221,21 +222,25 @@ static bwg_monitor_kind_t relay_session(esp_transport_handle_t socket)
 {
     char nonce[BWG_DIGEST_TEXT_SIZE];
     if (receive(socket, nonce) != BWG_MONITOR_CHALLENGE) {
+        ESP_LOGW(TAG, "Relay challenge unavailable");
         return BWG_MONITOR_INVALID;
     }
     relay_response_t proof;
     if (!owner_call(RELAY_AUTH_PROOF, nonce, &proof) ||
         esp_transport_write(socket, (char *)proof.frame, proof.length, IO_TIMEOUT_MS) != (int)proof.length) {
+        ESP_LOGW(TAG, "Relay authentication write failed");
         return BWG_MONITOR_INVALID;
     }
     bwg_monitor_kind_t response = receive(socket, nonce);
     if (response != BWG_MONITOR_READY) {
+        ESP_LOGW(TAG, "Relay not ready, response kind %d", (int)response);
         return response;
     }
     if (!s_paired && !set_pairing(true)) {
         ESP_LOGW(TAG, "Cannot save relay pairing");
         return BWG_MONITOR_INVALID;
     }
+    ESP_LOGI(TAG, "Relay authenticated");
     uint64_t next_sample_ms = 0;
     uint32_t sequence = 0;
     while (uxQueueMessagesWaiting(s_requests) == 0 && s_state->SYSTEM_MODULE.is_connected) {
@@ -250,6 +255,7 @@ static bwg_monitor_kind_t relay_session(esp_transport_handle_t socket)
         const uint64_t now = now_ms();
         if (now >= next_sample_ms) {
             if (!send_sample(socket, ++sequence)) {
+                ESP_LOGW(TAG, "Relay sample write failed");
                 break;
             }
             next_sample_ms = now + SAMPLE_INTERVAL_MS;
@@ -261,10 +267,13 @@ static bwg_monitor_kind_t relay_session(esp_transport_handle_t socket)
 static bwg_monitor_kind_t connect_relay(void)
 {
     if (!bwg_tls_time_ready() || !s_state->SYSTEM_MODULE.is_connected) {
+        ESP_LOGI(TAG, "Relay waiting, time=%d network=%d", (int)bwg_tls_time_ready(),
+                 (int)s_state->SYSTEM_MODULE.is_connected);
         return BWG_MONITOR_INVALID;
     }
     esp_transport_handle_t tls = esp_transport_ssl_init();
     if (!tls) {
+        ESP_LOGW(TAG, "Relay TLS allocation failed");
         return BWG_MONITOR_INVALID;
     }
     esp_transport_ssl_crt_bundle_attach(tls, esp_crt_bundle_attach);
@@ -276,9 +285,13 @@ static bwg_monitor_kind_t connect_relay(void)
         if (esp_transport_ws_set_config(socket, &settings) == ESP_OK &&
             esp_transport_connect(socket, HOST, 443, IO_TIMEOUT_MS) == 0) {
             result = relay_session(socket);
+        } else {
+            ESP_LOGW(TAG, "Relay WSS handshake failed");
         }
         esp_transport_close(socket);
         esp_transport_destroy(socket);
+    } else {
+        ESP_LOGW(TAG, "Relay WS allocation failed");
     }
     esp_transport_destroy(tls);
     return result;
@@ -335,6 +348,7 @@ void bwg_relay_start(GlobalState *state, const bwg_identity_t *identity)
         return;
     }
     s_paired = stored_pairing();
+    ESP_LOGI(TAG, "Relay boot pairing loaded=%d", (int)s_paired);
     s_requests = xQueueCreate(1, BWG_DIGEST_TEXT_SIZE);
     s_replies = xQueueCreate(1, BWG_MONITOR_REPLY_BYTES);
     s_owner_requests = xQueueCreate(1, sizeof(relay_request_t));
