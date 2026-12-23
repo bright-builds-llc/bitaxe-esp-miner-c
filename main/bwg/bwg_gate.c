@@ -526,8 +526,15 @@ static bool controller_start(const bwg_provision_t *provision, const char *commi
 
 static bool create_tasks(void)
 {
-    return xTaskCreate(writer_task, "bwg writer", WRITER_STACK_BYTES, NULL, WRITER_TASK_PRIORITY, NULL) == pdPASS &&
-           xTaskCreate(link_task, "bwg link", LINK_STACK_BYTES, NULL, LINK_TASK_PRIORITY, NULL) == pdPASS;
+    if (xTaskCreate(writer_task, "bwg writer", WRITER_STACK_BYTES, NULL, WRITER_TASK_PRIORITY, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Gate writer task unavailable");
+        return false;
+    }
+    if (xTaskCreate(link_task, "bwg link", LINK_STACK_BYTES, NULL, LINK_TASK_PRIORITY, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Gate reader task unavailable");
+        return false;
+    }
+    return true;
 }
 
 static void owner_task(void *arg)
@@ -557,6 +564,20 @@ static void owner_task(void *arg)
     vTaskDelete(NULL);
 }
 
+// The 24 KiB owner stack needs contiguous internal memory. Start after app_main
+// returns its own stack and temporary Wi-Fi initialization allocations.
+static void start_owner(void *arg)
+{
+    esp_timer_handle_t *timer = arg;
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_timer_delete(*timer));
+    *timer = NULL;
+    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    ESP_LOGI(TAG, "Gate owner startup, largest internal block %u bytes", (unsigned)largest);
+    if (xTaskCreate(owner_task, "bwg owner", OWNER_STACK_BYTES, NULL, OWNER_TASK_PRIORITY, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Gate owner task unavailable");
+    }
+}
+
 void bwg_gate_start(GlobalState *GLOBAL_STATE)
 {
     bwg_provision_t provision;
@@ -576,8 +597,19 @@ void bwg_gate_start(GlobalState *GLOBAL_STATE)
     s_owner_queue = xQueueCreate(OWNER_QUEUE_LENGTH, sizeof(owner_message_t));
     s_writer_queue = xQueueCreate(WRITER_QUEUE_LENGTH, sizeof(writer_message_t));
     s_reply_queue = xQueueCreate(1, sizeof(reply_finished_t));
-    if (s_owner_queue == NULL || s_writer_queue == NULL || s_reply_queue == NULL ||
-        xTaskCreate(owner_task, "bwg owner", OWNER_STACK_BYTES, NULL, OWNER_TASK_PRIORITY, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Gate link failed to start");
+    if (s_owner_queue == NULL || s_writer_queue == NULL || s_reply_queue == NULL) {
+        ESP_LOGE(TAG, "Gate queue allocation failed");
+        return;
+    }
+    static esp_timer_handle_t startup;
+    const esp_timer_create_args_t timer = {.callback = start_owner, .arg = &startup, .name = "gate_start"};
+    if (esp_timer_create(&timer, &startup) != ESP_OK) {
+        ESP_LOGE(TAG, "Gate startup timer unavailable");
+        return;
+    }
+    if (esp_timer_start_once(startup, 3000000) != ESP_OK) {
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_timer_delete(startup));
+        startup = NULL;
+        ESP_LOGE(TAG, "Gate startup timer failed");
     }
 }
