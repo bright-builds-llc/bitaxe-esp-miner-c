@@ -14,6 +14,9 @@ bool bwg_tls_time_ready(void);
 /** Optional monitoring only runs on a provisioned image with an explicit relay hostname. */
 void bwg_relay_start(GlobalState *state, const bwg_identity_t *identity);
 
+/** Services at most one signing or storage request on the internal Gate owner stack. */
+void bwg_relay_poll_owner(void);
+
 /** Enqueues a pairing request from the idle USB reader. Never waits on network or flash. */
 void bwg_relay_usb_line(void *ctx, const uint8_t *line, size_t len);
 

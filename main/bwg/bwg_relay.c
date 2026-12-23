@@ -9,10 +9,13 @@
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
+#include "esp_psram.h"
 #include "esp_timer.h"
 #include "esp_transport_ssl.h"
 #include "esp_transport_ws.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -34,6 +37,9 @@ static const bwg_identity_t *s_identity;
 static GlobalState *s_state;
 static QueueHandle_t s_requests;
 static QueueHandle_t s_replies;
+static QueueHandle_t s_owner_requests;
+static QueueHandle_t s_owner_responses;
+static bool s_paired;
 static _Atomic bool s_synchronized;
 static _Atomic bool s_enabled;
 
@@ -81,6 +87,70 @@ static bool persist_pairing(bool enabled)
     const bool ok = (!enabled && err == ESP_ERR_NVS_NOT_FOUND) || (err == ESP_OK && nvs_commit(store) == ESP_OK);
     nvs_close(store);
     return ok && stored_pairing() == enabled;
+}
+
+typedef enum {
+    RELAY_PAIR_PROOF,
+    RELAY_AUTH_PROOF,
+    RELAY_ENABLE,
+    RELAY_DISABLE,
+} relay_operation_t;
+
+typedef struct {
+    relay_operation_t operation;
+    char nonce[BWG_DIGEST_TEXT_SIZE];
+} relay_request_t;
+
+typedef struct {
+    size_t length;
+    union {
+        char reply[BWG_MONITOR_REPLY_BYTES];
+        uint8_t frame[BWG_MONITOR_FRAME_BYTES];
+    };
+} relay_response_t;
+
+// Signing and flash access require the Gate owner's internal stack. No socket work runs here.
+void bwg_relay_poll_owner(void)
+{
+    relay_request_t request;
+    if (!atomic_load(&s_enabled) || xQueueReceive(s_owner_requests, &request, 0) != pdTRUE) {
+        return;
+    }
+    relay_response_t response = {0};
+    switch (request.operation) {
+    case RELAY_PAIR_PROOF:
+        response.length = bwg_monitor_pair_reply(s_identity, HOST, request.nonce, response.reply);
+        break;
+    case RELAY_AUTH_PROOF:
+        response.length = bwg_monitor_auth(s_identity, HOST, request.nonce, response.frame);
+        break;
+    case RELAY_ENABLE:
+    case RELAY_DISABLE:
+        response.length = persist_pairing(request.operation == RELAY_ENABLE);
+        break;
+    }
+    xQueueOverwrite(s_owner_responses, &response);
+}
+
+// The single permanent relay task has at most one outstanding operation.
+static bool owner_call(relay_operation_t operation, const char *nonce, relay_response_t *response)
+{
+    relay_request_t request = {.operation = operation};
+    if (nonce) {
+        memcpy(request.nonce, nonce, sizeof(request.nonce));
+    }
+    return xQueueSend(s_owner_requests, &request, portMAX_DELAY) == pdTRUE &&
+           xQueueReceive(s_owner_responses, response, portMAX_DELAY) == pdTRUE && response->length > 0;
+}
+
+static bool set_pairing(bool enabled)
+{
+    relay_response_t response;
+    if (!owner_call(enabled ? RELAY_ENABLE : RELAY_DISABLE, NULL, &response)) {
+        return false;
+    }
+    s_paired = enabled;
+    return true;
 }
 
 void bwg_relay_usb_line(void *ctx, const uint8_t *line, size_t len)
@@ -153,16 +223,16 @@ static bwg_monitor_kind_t relay_session(esp_transport_handle_t socket)
     if (receive(socket, nonce) != BWG_MONITOR_CHALLENGE) {
         return BWG_MONITOR_INVALID;
     }
-    uint8_t bytes[BWG_MONITOR_FRAME_BYTES];
-    size_t len = bwg_monitor_auth(s_identity, HOST, nonce, bytes);
-    if (!len || esp_transport_write(socket, (char *)bytes, len, IO_TIMEOUT_MS) != (int)len) {
+    relay_response_t proof;
+    if (!owner_call(RELAY_AUTH_PROOF, nonce, &proof) ||
+        esp_transport_write(socket, (char *)proof.frame, proof.length, IO_TIMEOUT_MS) != (int)proof.length) {
         return BWG_MONITOR_INVALID;
     }
     bwg_monitor_kind_t response = receive(socket, nonce);
     if (response != BWG_MONITOR_READY) {
         return response;
     }
-    if (!stored_pairing() && !persist_pairing(true)) {
+    if (!s_paired && !set_pairing(true)) {
         ESP_LOGW(TAG, "Cannot save relay pairing");
         return BWG_MONITOR_INVALID;
     }
@@ -216,41 +286,38 @@ static bwg_monitor_kind_t connect_relay(void)
 
 static void relay_task(void *arg)
 {
-    bool paired = stored_pairing();
     uint64_t pending_until = 0;
     unsigned delay_seconds = 1;
     for (;;) {
         char nonce[BWG_DIGEST_TEXT_SIZE];
-        TickType_t wait = paired || now_ms() < pending_until ? pdMS_TO_TICKS(delay_seconds * 1000) : portMAX_DELAY;
+        TickType_t wait = s_paired || now_ms() < pending_until ? pdMS_TO_TICKS(delay_seconds * 1000) : portMAX_DELAY;
         if (xQueueReceive(s_requests, nonce, wait) == pdTRUE) {
             if (!nonce[0]) {
-                paired = false;
+                s_paired = false;
                 pending_until = 0;
                 char reply[BWG_MONITOR_REPLY_BYTES] = {0};
-                strlcpy(reply, persist_pairing(false) ? "BWG_UNPAIRED" : "BWG_UNPAIR_FAILED", sizeof(reply));
+                strlcpy(reply, set_pairing(false) ? "BWG_UNPAIRED" : "BWG_UNPAIR_FAILED", sizeof(reply));
                 xQueueOverwrite(s_replies, reply);
                 continue;
             }
-            char reply[BWG_MONITOR_REPLY_BYTES] = {0};
-            if (bwg_monitor_pair_reply(s_identity, HOST, nonce, reply)) {
-                xQueueOverwrite(s_replies, reply);
+            relay_response_t proof;
+            if (owner_call(RELAY_PAIR_PROOF, nonce, &proof)) {
+                xQueueOverwrite(s_replies, proof.reply);
                 pending_until = now_ms() + PAIR_MAX_SECONDS * 1000;
                 delay_seconds = 1;
             }
             continue;
         }
-        if (!paired && now_ms() >= pending_until) {
+        if (!s_paired && now_ms() >= pending_until) {
             continue;
         }
         const bwg_monitor_kind_t result = connect_relay();
-        if (result == BWG_MONITOR_REVOKED || (paired && result == BWG_MONITOR_UNPAIRED)) {
-            if (!persist_pairing(false)) {
+        if (result == BWG_MONITOR_REVOKED || (s_paired && result == BWG_MONITOR_UNPAIRED)) {
+            if (!set_pairing(false)) {
                 ESP_LOGW(TAG, "Cannot clear relay pairing");
             }
-            paired = false;
+            s_paired = false;
             pending_until = 0;
-        } else {
-            paired = stored_pairing();
         }
         delay_seconds = bwg_monitor_retry_seconds(result, delay_seconds);
     }
@@ -263,17 +330,28 @@ void bwg_relay_start(GlobalState *state, const bwg_identity_t *identity)
     }
     s_state = state;
     s_identity = identity;
-    s_requests = xQueueCreate(1, BWG_DIGEST_TEXT_SIZE);
-    s_replies = xQueueCreate(1, BWG_MONITOR_REPLY_BYTES);
-    if (!s_requests || !s_replies || xTaskCreate(relay_task, "bwg relay", RELAY_STACK_BYTES, NULL, 3, NULL) != pdPASS) {
-        ESP_LOGW(TAG, "Monitoring disabled, relay task unavailable");
-        if (s_requests) {
-            vQueueDelete(s_requests);
-        }
-        if (s_replies) {
-            vQueueDelete(s_replies);
-        }
+    if (!esp_psram_is_initialized()) {
+        ESP_LOGW(TAG, "Monitoring disabled, external RAM unavailable");
         return;
     }
-    atomic_store(&s_enabled, true);
+    s_paired = stored_pairing();
+    s_requests = xQueueCreate(1, BWG_DIGEST_TEXT_SIZE);
+    s_replies = xQueueCreate(1, BWG_MONITOR_REPLY_BYTES);
+    s_owner_requests = xQueueCreate(1, sizeof(relay_request_t));
+    s_owner_responses = xQueueCreate(1, sizeof(relay_response_t));
+    if (!s_requests || !s_replies || !s_owner_requests || !s_owner_responses) {
+        ESP_LOGW(TAG, "Monitoring disabled, queue allocation failed");
+    } else if (xTaskCreateWithCaps(relay_task, "bwg relay", RELAY_STACK_BYTES, NULL, 3, NULL, MALLOC_CAP_SPIRAM) == pdPASS) {
+        atomic_store(&s_enabled, true);
+        ESP_LOGI(TAG, "Monitoring relay ready");
+        return;
+    } else {
+        ESP_LOGW(TAG, "Monitoring disabled, external stack task unavailable");
+    }
+    QueueHandle_t queues[] = {s_requests, s_replies, s_owner_requests, s_owner_responses};
+    for (size_t i = 0; i < sizeof(queues) / sizeof(queues[0]); ++i) {
+        if (queues[i]) {
+            vQueueDelete(queues[i]);
+        }
+    }
 }

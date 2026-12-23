@@ -4,7 +4,7 @@ The fork's list of open work, one line per item: its state, what unblocks it, an
 
 ## Active
 
-- `task-monitoring-hardware` awaits a deployment hostname, issuer trust and supervised board sessions. Qualify the new image separately on Gamma 601 and Ultra 205 using [the monitoring checklist](docs/project/monitoring-relay.md#hardware-acceptance).
+- `task-monitoring-hardware` needs physical pairing, telemetry and reboot checks after the relay stack change. Both boards reported monitoring unavailable on `2b43b389`. Qualify the new image separately on Gamma 601 and Ultra 205 using [the monitoring checklist](docs/project/monitoring-relay.md#hardware-acceptance).
 
 ## Deferred
 

@@ -36,6 +36,10 @@ One unfragmented binary WebSocket frame carries each management Protobuf message
 
 Counters can restart when the pool session changes. Sensor values unavailable while the ASIC is off may read zero. See `components/bwg_worker/host_test/test_monitor.c` for matching wire fixtures. The relay uses a separate low-priority task. The USB reader only queues a bounded request.
 
+## Relay startup
+
+Both test boards running `2b43b389` logged that the relay was unavailable even though mining controls worked. The network task now requests its stack in PSRAM. It sends signing and storage requests to the Gate owner task, which uses internal RAM. Failure to initialize queues or allocate the network task leaves monitoring disabled and records the failure stage. Check for `Monitoring relay ready` in the current boot log before pairing. Close all Gate sessions first. Confirm a signed reply, fresh samples and a successful reconnect after a supervised restart to establish that pairing persisted.
+
 ## Hardware acceptance
 
 The host suite verifies signed transport tampering, hostname validation, no downgrade, idle USB isolation, distinct proof domains, bounded reconnects and exact wire fixtures. A build or matching fixture cannot establish physical behavior.

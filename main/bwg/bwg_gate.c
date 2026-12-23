@@ -492,6 +492,7 @@ static void owner_run(void)
         }
         owner_disconnect_if_stale();
         owner_supervise();
+        bwg_relay_poll_owner();
     }
 }
 
