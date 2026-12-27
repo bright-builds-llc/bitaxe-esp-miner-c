@@ -151,6 +151,7 @@ This is `bright-builds-llc/bitaxe-esp-miner-c`: upstream's firmware plus the own
   - `main/nvs_config.c`, `main/nvs_config.h`: the saved `mineOnBoot` choice the Gate reads, since upstream's pause ends with the boot.
   - `sdkconfig.defaults`: BLE off, the USB port free for the Gate's link, no BBPLL recalibration while it's in use, core dumps to flash, and app rollback on.
   - `test/CMakeLists.txt`: run `bwg_worker` tests.
+  - `test/main/CMakeLists.txt`, `test-ci/main/CMakeLists.txt`: exercise lease handback to paused and running local mining with synthetic pools.
 
 ### Verification
 Before committing fork code, run `bash tools/run_bwg_host_tests.sh`, which builds `components/bwg_worker/proto` with its host tests plain and under sanitizers (it needs `pkg-config` and libsodium, and logs to `build/bwg_host_tests/`), then `bun scripts/bright-builds-check.ts all` and `idf.py build`. CI runs the host tests in `.github/workflows/bwg-host-tests.yml` with Linux gcc, which warns where macOS clang doesn't. Decisions in `main/bwg` belong in `proto/` with a host test, leaving the shell to gather facts and act on the verdict, as `proto/bwg_mining_rules.c` does.
