@@ -53,6 +53,7 @@ static esp_err_t oled_init_panel(GlobalState * GLOBAL_STATE,
     ESP_LOGI(TAG, "Install panel IO");
     esp_lcd_panel_io_i2c_config_t io_config = {
         .scl_speed_hz = I2C_BUS_SPEED_HZ,
+        .transaction_timeout_ms = 100, // A 128x64 frame takes about 23 ms at 400 kHz.
         .dev_addr = DISPLAY_I2C_ADDRESS,
         .control_phase_bytes = 1,
         .lcd_cmd_bits = LCD_CMD_BITS,

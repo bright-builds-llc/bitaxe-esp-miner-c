@@ -10,6 +10,7 @@
 #include "display.h"
 #include "display_driver.h"
 #include "display_oled.h"
+#include "display_oled_flush.h"
 #include "display_st7789.h"
 
 static const char * TAG = "display";
@@ -142,6 +143,9 @@ esp_err_t display_init(GlobalState * GLOBAL_STATE)
     if (!disp) {
         ESP_LOGW(TAG, "lvgl_port_add_disp failed; using virtual display (NONE)");
     } else {
+        if (active_driver == &display_oled_driver) {
+            oled_use_blocking_flush(disp);
+        }
         display_apply_nvs_rotation(disp);
         if (active_driver->apply_theme) {
             active_driver->apply_theme(disp);
