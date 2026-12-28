@@ -2,7 +2,8 @@
 """Writes the notices that go with a reference image: the GPL, and every built component's and
 bundled npm package's licence, so a distributed binary carries what its licences ask for.
 
-Usage: third_party_notices.py --build-dir DIR --web-dir DIR --commit SHA --source-url URL --output FILE
+Usage: third_party_notices.py --build-dir DIR --web-dir DIR --commit SHA --source-url URL
+       (--output FILE | --verify-private-archive DIR)
 """
 
 from __future__ import annotations
@@ -26,8 +27,7 @@ HEADER_LINES = 40
 COPYRIGHT_HEADER = re.compile(r"^\s*(?:/\*+|\*|//|#|<!--)?\s*(?:Copyright\b|SPDX-FileCopyrightText|SPDX-License-Identifier)", re.IGNORECASE)
 # lv_font_conv records its source font in an "Opts:" line, and the converted glyphs keep that font's licence.
 CONVERTED_FONT = re.compile(r"^\s*\*?\s*Opts:.*--font\s")
-REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
-NOTICES_DIR = REPOSITORY_ROOT / "reference" / "notices"
+PRIVATE_SCOPE = "Isolated regtest preflight only. This image has no production authorization."
 
 
 @dataclass(frozen=True)
@@ -177,8 +177,8 @@ def npm_packages_from_web(web_dir: Path, bundled_dev_packages: list[str]) -> lis
     return [_npm_package(directory) for directory in sorted(directories)]
 
 
-def _listed(name: str) -> list[str]:
-    lines = (NOTICES_DIR / name).read_text().splitlines()
+def _listed(path: Path) -> list[str]:
+    lines = path.read_text().splitlines()
     return [line.rstrip() for line in lines if line.strip() and not line.startswith("#")]
 
 
@@ -201,31 +201,68 @@ def _tracked_files_needing_review(project: Path) -> list[str]:
     ]
 
 
+def verify_private_archive(archive: Path, build: Path, project: Path, commit: str, source_url: str, notices: str) -> None:
+    """Match the private handoff to this build and its regenerated notices without changing either."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or (archive / "COMMIT").read_text().strip() != commit:
+        raise MissingLicence("private archive commit mismatch")
+    if source_url != f"https://github.com/bright-builds-llc/bitaxe-esp-miner-c/tree/{commit}":
+        raise MissingLicence("expected the exact firmware source URL")
+    source = (archive / "SOURCE.txt").read_text().splitlines()
+    if source[:2] != [PRIVATE_SCOPE, f"Source {source_url}"]:
+        raise MissingLicence("private archive lacks the isolated-regtest scope or exact source")
+    if (archive / "THIRD_PARTY_NOTICES.txt").read_bytes() != notices.encode("utf-8"):
+        raise MissingLicence("archive notices differ from those generated from the build")
+    if (archive / "dependencies.lock").read_bytes() != (project / "dependencies.lock").read_bytes():
+        raise MissingLicence("archive dependencies differ from the build")
+    for name in ("esp-miner.bin", "esp-miner.elf", "bootloader/bootloader.bin", "partition_table/partition-table.bin", "sdkconfig"):
+        if (archive / name).read_bytes() != (build / name).read_bytes():
+            raise MissingLicence(f"archive differs from build for {name}")
+
+
+def _check_source(project: Path, web: Path, commit: str) -> None:
+    if web.resolve() != (project / "main/http_server/axe-os").resolve():
+        raise MissingLicence("use the UI from this build's source tree")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project, text=True).strip()
+    if head != commit or subprocess.check_output(["git", "status", "--porcelain"], cwd=project):
+        raise MissingLicence("private verification requires the exact clean checkout used for the build")
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for option in ("--build-dir", "--web-dir", "--output"):
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--output", type=Path)
+    mode.add_argument("--verify-private-archive", type=Path, help="Read-only comparison, never distribution clearance")
+    for option in ("--build-dir", "--web-dir"):
         parser.add_argument(option, type=Path, required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--source-url", required=True)
     arguments = parser.parse_args(argv)
 
     components, project, idf = components_from_build(arguments.build_dir)
-    vendored = NOTICES_DIR / "vendored.txt"
+    if arguments.verify_private_archive:
+        _check_source(project, arguments.web_dir, arguments.commit)
+    notice_dir = project / "reference/notices"
+    vendored = notice_dir / "vendored.txt"
     unlisted = unlisted_vendored_files(project, _tracked_files_needing_review(project), vendored.read_text())
     if unlisted:
         raise MissingLicence(f"files with their own copyright or font licence aren't in {vendored.name}: {', '.join(unlisted)}")
     text = collect_notices(
-        gpl_licence=REPOSITORY_ROOT / "LICENSE",
+        gpl_licence=project / "LICENSE",
         commit=arguments.commit,
         source_url=arguments.source_url,
         components=components,
-        npm_packages=npm_packages_from_web(arguments.web_dir, _listed("bundled-dev-packages.txt")),
-        extra_notices=[idf / "LICENSE", idf / "docs" / "en" / "COPYRIGHT.rst", NOTICES_DIR / "bitaxe-esp-miner.txt", vendored],
+        npm_packages=npm_packages_from_web(arguments.web_dir, _listed(notice_dir / "bundled-dev-packages.txt")),
+        extra_notices=[idf / "LICENSE", idf / "docs" / "en" / "COPYRIGHT.rst", notice_dir / "bitaxe-esp-miner.txt", vendored],
     )
-    missing = missing_sections(text, _listed("required-sections.txt"))
+    missing = missing_sections(text, _listed(notice_dir / "required-sections.txt"))
     if missing:
         raise MissingLicence(f"the notices lack required sections: {', '.join(missing)}")
-    arguments.output.write_text(text)
+    if arguments.verify_private_archive:
+        verify_private_archive(arguments.verify_private_archive, arguments.build_dir, project,
+                               arguments.commit, arguments.source_url, text)
+        print("Private archive matches source, build and notices. Distribution rights remain unverified.")
+    else:
+        arguments.output.write_text(text)
     return 0
 
 

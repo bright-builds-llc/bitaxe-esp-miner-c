@@ -15,6 +15,7 @@ from third_party_notices import (  # noqa: E402
     licence_files,
     missing_sections,
     unlisted_vendored_files,
+    verify_private_archive,
 )
 
 
@@ -197,6 +198,58 @@ class RequiredSectionTests(NoticesTestCase):
 
         # Assert
         self.assertEqual(missing, ["== component mbedtls =="])
+
+
+class PrivateArchiveTests(NoticesTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.commit = "a" * 40
+        self.url = f"https://github.com/bright-builds-llc/bitaxe-esp-miner-c/tree/{self.commit}"
+        self.write("archive/COMMIT", self.commit)
+        self.write("archive/SOURCE.txt", "Isolated regtest preflight only. This image has no production authorization.\n"
+                                         f"Source {self.url}\n")
+        self.write("archive/THIRD_PARTY_NOTICES.txt", "complete notices")
+        self.write("archive/dependencies.lock", "pinned")
+        self.write("dependencies.lock", "pinned")
+        for name in ("esp-miner.bin", "esp-miner.elf", "bootloader/bootloader.bin", "partition_table/partition-table.bin", "sdkconfig"):
+            self.write("archive/" + name, name)
+            self.write("build/" + name, name)
+
+    def verify(self) -> None:
+        verify_private_archive(self.root / "archive", self.root / "build", self.root,
+                               self.commit, self.url, "complete notices")
+
+    def test_matching_private_handoff(self) -> None:
+        self.verify()
+
+    def test_rejects_different_revision(self) -> None:
+        self.write("archive/COMMIT", "b" * 40)
+        with self.assertRaisesRegex(MissingLicence, "commit mismatch"):
+            self.verify()
+
+    def test_requires_private_scope(self) -> None:
+        self.write("archive/SOURCE.txt", f"Source {self.url}\n")
+        with self.assertRaisesRegex(MissingLicence, "isolated-regtest"):
+            self.verify()
+
+    def test_rejects_truncated_notices_without_repairing_them(self) -> None:
+        # Arrange
+        path = self.write("archive/THIRD_PARTY_NOTICES.txt", "incomplete")
+
+        # Act / Assert
+        with self.assertRaisesRegex(MissingLicence, "notices differ"):
+            self.verify()
+        self.assertEqual(path.read_text(), "incomplete")
+
+    def test_rejects_replaced_lock(self) -> None:
+        self.write("archive/dependencies.lock", "other lock")
+        with self.assertRaisesRegex(MissingLicence, "dependencies differ"):
+            self.verify()
+
+    def test_rejects_mismatched_elf(self) -> None:
+        self.write("archive/esp-miner.elf", "stale")
+        with self.assertRaisesRegex(MissingLicence, "esp-miner.elf"):
+            self.verify()
 
 
 if __name__ == "__main__":
