@@ -1,5 +1,7 @@
 """Tests for tools/third_party_notices.py, run by tools/run_bwg_host_tests.sh."""
 
+import hashlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,9 @@ from third_party_notices import (  # noqa: E402
     missing_sections,
     unlisted_vendored_files,
     verify_private_archive,
+    verify_offline_archive,
+    PRIVATE_SCOPE,
+    OFFLINE_FILES,
 )
 
 
@@ -249,6 +254,109 @@ class PrivateArchiveTests(NoticesTestCase):
     def test_rejects_mismatched_elf(self) -> None:
         self.write("archive/esp-miner.elf", "stale")
         with self.assertRaisesRegex(MissingLicence, "esp-miner.elf"):
+            self.verify()
+
+
+class OfflineSourceTests(NoticesTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.project = self.root / "tree"
+        self.archive = self.root / "private"
+        self.write("tree/dependencies.lock", "pinned")
+        self.write("tree/app.c", "source")
+        self.git("init", "-q")
+        self.git("add", "-f", ".")
+        self.git("-c", "user.email=builder@example.invalid", "-c", "user.name=Fixture",
+                 "commit", "--no-gpg-sign", "-qm", "fixture")
+        self.commit = self.git("rev-parse", "HEAD").decode().strip()
+        self.tree = self.git("rev-parse", "HEAD^{tree}").decode().strip()
+        for name in OFFLINE_FILES:
+            self.write("private/" + name, name)
+        self.write("private/COMMIT", self.commit)
+        self.write("private/dependencies.lock", "pinned")
+        self.set_source(self.git("archive", "--format=tar", self.commit))
+        elf = hashlib.sha256((self.archive / "esp-miner.elf").read_bytes()).digest()
+        (self.archive / "esp-miner.bin").write_bytes(
+            bytes(176) + elf + self.commit.encode() + b"regtest.bitaxe.brightbuildsllc.us\0")
+        self.seal()
+
+    def git(self, *args: str) -> bytes:
+        return subprocess.check_output(["git", *args], cwd=self.project)
+
+    def set_source(self, content: bytes) -> None:
+        (self.root / "SOURCE.tar").write_bytes(content)
+        self.source_hash = hashlib.sha256(content).hexdigest()
+        self.write("private/SOURCE.txt", f"{PRIVATE_SCOPE}\nSource ../SOURCE.tar\nLocal source commit {self.commit}\n"
+                   f"Local tree {self.tree}\nSource archive SHA-256 {self.source_hash}\n")
+
+    def seal(self) -> None:
+        entries = [f"{hashlib.sha256((self.archive / f).read_bytes()).hexdigest()}  {f}\n"
+                   for f in sorted(OFFLINE_FILES)]
+        listing = self.write("private/SHA256SUMS", "".join(entries))
+        self.inventory = hashlib.sha256(listing.read_bytes()).hexdigest()
+
+    def verify(self) -> None:
+        verify_offline_archive(self.archive, self.archive, self.project, self.commit, "../SOURCE.tar",
+                               "THIRD_PARTY_NOTICES.txt", self.source_hash, self.inventory)
+
+    def test_exact_source_tar(self) -> None:
+        self.verify()
+
+    def test_existing_url_rule_is_unchanged(self) -> None:
+        with self.assertRaisesRegex(MissingLicence, "exact firmware source URL"):
+            verify_private_archive(self.archive, self.archive, self.project, self.commit, "../SOURCE.tar",
+                                   "THIRD_PARTY_NOTICES.txt")
+
+    def test_changed_source(self) -> None:
+        self.write("SOURCE.tar", "substitution")
+        with self.assertRaisesRegex(MissingLicence, "source archive digest"):
+            self.verify()
+
+    def test_resealed_unrelated_tar_cannot_match_the_git_commit(self) -> None:
+        self.set_source(b"other source")
+        self.seal()
+        with self.assertRaisesRegex(MissingLicence, "does not reproduce"):
+            self.verify()
+
+    def test_dirty_build_tree(self) -> None:
+        self.write("tree/app.c", "changed")
+        with self.assertRaisesRegex(MissingLicence, "exact clean checkout"):
+            self.verify()
+
+    def test_replaced_application(self) -> None:
+        self.write("private/esp-miner.bin", "replaced")
+        with self.assertRaisesRegex(MissingLicence, "inventory mismatch"):
+            self.verify()
+
+    def test_resealed_unbound_image(self) -> None:
+        self.write("private/esp-miner.bin", "unbound")
+        self.seal()
+        with self.assertRaisesRegex(MissingLicence, "application identity"):
+            self.verify()
+
+    def test_resealed_wrong_notices(self) -> None:
+        self.write("private/THIRD_PARTY_NOTICES.txt", "stale")
+        self.seal()
+        with self.assertRaisesRegex(MissingLicence, "notices differ"):
+            self.verify()
+
+    def test_wrong_inventory_pin(self) -> None:
+        self.inventory = "0" * 64
+        with self.assertRaisesRegex(MissingLicence, "inventory digest"):
+            self.verify()
+
+    def test_incomplete_inventory(self) -> None:
+        listing = self.archive / "SHA256SUMS"
+        listing.write_bytes(listing.read_bytes().split(b"\n", 1)[1])
+        self.inventory = hashlib.sha256(listing.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(MissingLicence, "incomplete"):
+            self.verify()
+
+    def test_source_symlink(self) -> None:
+        tar = self.root / "SOURCE.tar"
+        tar.rename(self.root / "other")
+        tar.symlink_to("other")
+        with self.assertRaisesRegex(MissingLicence, "regular file"):
             self.verify()
 
 

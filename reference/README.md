@@ -57,6 +57,41 @@ table and SDK configuration against that build. Verify archive digests, embedded
 capabilities and recovery compatibility separately. A pass gives no distribution clearance.
 The inherited fonts above still require review.
 
+## Check an offline source bundle for a private board trial
+
+Use this separate verification mode only for a modified regtest build with an exact local Git
+commit and independently reviewed hashes. Preserve the source repository, the clean build
+checkout and its installed dependencies, the ESP-IDF output directory, and the entire private
+archive alongside its sibling `SOURCE.tar`. The GitHub source check above remains required for
+the GitHub handoff. An offline match does not qualify an image for publication or installation.
+
+For the December 28 M4 preflight, run from this firmware repository. Point `WORK` at the private
+build workspace containing `tree/`, `build/`, `private/` and `SOURCE.tar`. The pins below come
+from the [published preflight](https://github.com/bright-builds-llc/bitaxe-projects/blob/0674084b994a1af0ee678b2d6c8d2ca4bdda12c5/docs/evidence/2026-12-28-m4-hardware-preflight.json).
+Do not derive replacement pins from the files being checked.
+
+```bash
+set -euo pipefail
+record=0674084b994a1af0ee678b2d6c8d2ca4bdda12c5
+pins=$(git -C ../bitaxe-projects show "$record:docs/evidence/2026-12-28-m4-hardware-preflight.json" |
+    jq -ec .privateSystemFontBuild)
+python3 -IB tools/third_party_notices.py \
+    --build-dir "${WORK:?private build workspace}/build" \
+    --web-dir "$WORK/tree/main/http_server/axe-os" \
+    --commit "$(jq -er .offlineSource <<<"$pins")" \
+    --source-url ../SOURCE.tar \
+    --source-sha256 "$(jq -er .sourceTarSha256 <<<"$pins")" \
+    --inventory-sha256 "$(jq -er .inventorySha256 <<<"$pins")" \
+    --verify-offline-archive "$WORK/private"
+```
+
+The verifier compares the fixed sibling tar to the pinned SHA-256 and a fresh Git archive of
+the exact build commit. It never extracts the supplied tar. It checks the tree identifier,
+isolated scope, complete file inventory, embedded revision, ELF binding and relay hostname.
+It also regenerates notices and compares the dependency lock and build outputs. A mismatch
+requires investigation. Keep the previous image and its admission profile unchanged. Verify
+the current signer, board identity and rollback support separately before considering a trial.
+
 ## Private system-font rehearsal
 
 This opt-in source export uses the system UI font stack and the existing Open Sans Bold 14

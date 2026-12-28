@@ -3,12 +3,14 @@
 bundled npm package's licence, so a distributed binary carries what its licences ask for.
 
 Usage: third_party_notices.py --build-dir DIR --web-dir DIR --commit SHA --source-url URL
-       (--output FILE | --verify-private-archive DIR)
+       (--output FILE | --verify-private-archive DIR |
+        --verify-offline-archive DIR --source-sha256 HEX --inventory-sha256 HEX)
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -210,11 +212,19 @@ def verify_private_archive(archive: Path, build: Path, project: Path, commit: st
     source = (archive / "SOURCE.txt").read_text().splitlines()
     if source[:2] != [PRIVATE_SCOPE, f"Source {source_url}"]:
         raise MissingLicence("private archive lacks the isolated-regtest scope or exact source")
+    _compare_build(archive, build, project, notices)
+
+
+BUILD_FILES = ("esp-miner.bin", "esp-miner.elf", "bootloader/bootloader.bin",
+               "partition_table/partition-table.bin", "sdkconfig")
+
+
+def _compare_build(archive: Path, build: Path, project: Path, notices: str) -> None:
     if (archive / "THIRD_PARTY_NOTICES.txt").read_bytes() != notices.encode("utf-8"):
         raise MissingLicence("archive notices differ from those generated from the build")
     if (archive / "dependencies.lock").read_bytes() != (project / "dependencies.lock").read_bytes():
         raise MissingLicence("archive dependencies differ from the build")
-    for name in ("esp-miner.bin", "esp-miner.elf", "bootloader/bootloader.bin", "partition_table/partition-table.bin", "sdkconfig"):
+    for name in BUILD_FILES:
         if (archive / name).read_bytes() != (build / name).read_bytes():
             raise MissingLicence(f"archive differs from build for {name}")
 
@@ -222,9 +232,76 @@ def verify_private_archive(archive: Path, build: Path, project: Path, commit: st
 def _check_source(project: Path, web: Path, commit: str) -> None:
     if web.resolve() != (project / "main/http_server/axe-os").resolve():
         raise MissingLicence("use the UI from this build's source tree")
+    _check_revision(project, commit)
+
+
+def _check_revision(project: Path, commit: str) -> None:
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project, text=True).strip()
     if head != commit or subprocess.check_output(["git", "status", "--porcelain"], cwd=project):
         raise MissingLicence("private verification requires the exact clean checkout used for the build")
+
+
+OFFLINE_FILES = {
+    "COMMIT", "SOURCE.txt", "THIRD_PARTY_NOTICES.txt", "dependencies.lock", "IDF_VERSION", "NODE_VERSION",
+    *BUILD_FILES, "public-trust/trust.json", "public-trust/capability-601.json", "public-trust/capability-205.json",
+}
+
+
+def _digest(path: Path) -> str:
+    if path.is_symlink() or not path.is_file():
+        raise MissingLicence(f"expected a regular file for {path.name}")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _check_inventory(archive: Path, expected: str) -> None:
+    listing = archive / "SHA256SUMS"
+    if _digest(listing) != expected:
+        raise MissingLicence("offline inventory digest mismatch")
+    members = {p.relative_to(archive).as_posix() for p in archive.rglob("*") if p.is_file() or p.is_symlink()}
+    if members != OFFLINE_FILES | {"SHA256SUMS"}:
+        raise MissingLicence("unexpected offline archive contents")
+    remaining = OFFLINE_FILES.copy()
+    for line in listing.read_text().splitlines():
+        value, _, relative = line.partition("  ")
+        if relative not in remaining:
+            raise MissingLicence("unexpected or duplicate offline inventory entry")
+        remaining.remove(relative)
+        path = archive / relative
+        if path.parent.is_symlink() or _digest(path) != value:
+            raise MissingLicence(f"offline inventory mismatch for {relative}")
+    if remaining:
+        raise MissingLicence("incomplete offline inventory")
+
+
+def verify_offline_archive(archive: Path, build: Path, project: Path, commit: str, source_url: str,
+                           notices: str, source_sha256: str, inventory_sha256: str) -> None:
+    """Verify a private regtest source bundle against independent pins without extracting or publishing it."""
+    if source_url != "../SOURCE.tar" or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise MissingLicence("expected a full offline revision and the fixed sibling source archive")
+    if archive.is_symlink():
+        raise MissingLicence("expected an unlinked offline archive directory")
+    _check_revision(project, commit)
+    _check_inventory(archive, inventory_sha256)
+    if (archive / "COMMIT").read_text().strip() != commit:
+        raise MissingLicence("offline commit mismatch")
+    if _digest(archive.parent / "SOURCE.tar") != source_sha256:
+        raise MissingLicence("offline source archive digest mismatch")
+
+    # Recreate exactly the tar stream from the build checkout. Never unpack the supplied bundle.
+    git = ["git", "--no-replace-objects", "-C", str(project)]
+    tree = subprocess.check_output([*git, "rev-parse", "HEAD^{tree}"], text=True).strip()
+    source = (archive / "SOURCE.txt").read_text().splitlines()
+    if source[:5] != [PRIVATE_SCOPE, f"Source {source_url}", f"Local source commit {commit}",
+                     f"Local tree {tree}", f"Source archive SHA-256 {source_sha256}"]:
+        raise MissingLicence("offline source statement mismatch")
+    export = subprocess.check_output([*git, "archive", "--format=tar", commit])
+    if hashlib.sha256(export).hexdigest() != source_sha256:
+        raise MissingLicence("source archive does not reproduce from the build commit")
+    image = (archive / "esp-miner.bin").read_bytes()
+    elf = bytes.fromhex(_digest(archive / "esp-miner.elf"))
+    if commit.encode() not in image or image[176:208] != elf or b"regtest.bitaxe.brightbuildsllc.us\0" not in image:
+        raise MissingLicence("offline application identity mismatch")
+    _compare_build(archive, build, project, notices)
 
 
 def main(argv: list[str]) -> int:
@@ -232,14 +309,24 @@ def main(argv: list[str]) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify-private-archive", type=Path, help="Read-only comparison, never distribution clearance")
+    mode.add_argument("--verify-offline-archive", type=Path, help="Private regtest source comparison only")
+    parser.add_argument("--source-sha256", help="Independent SHA-256 pin for the offline source tar")
+    parser.add_argument("--inventory-sha256", help="Independent SHA-256 pin for the offline SHA256SUMS")
     for option in ("--build-dir", "--web-dir"):
         parser.add_argument(option, type=Path, required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--source-url", required=True)
     arguments = parser.parse_args(argv)
 
+    pins = (arguments.source_sha256, arguments.inventory_sha256)
+    if arguments.verify_offline_archive:
+        if not all(value and re.fullmatch(r"[0-9a-f]{64}", value) for value in pins):
+            parser.error("offline verification requires both independent SHA-256 pins")
+    elif any(value is not None for value in pins):
+        parser.error("offline pins are only valid with --verify-offline-archive")
+
     components, project, idf = components_from_build(arguments.build_dir)
-    if arguments.verify_private_archive:
+    if arguments.verify_private_archive or arguments.verify_offline_archive:
         _check_source(project, arguments.web_dir, arguments.commit)
     notice_dir = project / "reference/notices"
     vendored = notice_dir / "vendored.txt"
@@ -261,6 +348,10 @@ def main(argv: list[str]) -> int:
         verify_private_archive(arguments.verify_private_archive, arguments.build_dir, project,
                                arguments.commit, arguments.source_url, text)
         print("Private archive matches source, build and notices. Distribution rights remain unverified.")
+    elif arguments.verify_offline_archive:
+        verify_offline_archive(arguments.verify_offline_archive, arguments.build_dir, project,
+                               arguments.commit, arguments.source_url, text, *pins)
+        print("Private offline source, build and notices matched. No distribution or installation approval.")
     else:
         arguments.output.write_text(text)
     return 0
