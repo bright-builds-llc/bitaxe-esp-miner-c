@@ -268,6 +268,9 @@ static void system_api_add_config(yyjson_mut_doc *doc, yyjson_mut_val *root, Glo
     yyjson_mut_obj_add_uint(doc, root, "rotation", nvs_config_get_u16(NVS_CONFIG_ROTATION));
     yyjson_mut_obj_add_int(doc, root, "invertscreen", nvs_config_get_bool(NVS_CONFIG_INVERT_SCREEN) ? 1 : 0);
     yyjson_mut_obj_add_int(doc, root, "displayTimeout", nvs_config_get_i32(NVS_CONFIG_DISPLAY_TIMEOUT));
+    yyjson_mut_obj_add_int(doc, root, "displayHeartbeat", nvs_config_get_u16(NVS_CONFIG_DISPLAY_HEARTBEAT));
+    yyjson_mut_obj_add_int(doc, root, "heartbeatFps", nvs_config_get_u16(NVS_CONFIG_HEARTBEAT_FPS));
+    yyjson_mut_obj_add_int(doc, root, "heartbeatSpeed", nvs_config_get_u16(NVS_CONFIG_HEARTBEAT_SPEED));
     yyjson_mut_obj_add_int(doc, root, "autofanspeed", nvs_config_get_bool(NVS_CONFIG_AUTO_FAN_SPEED) ? 1 : 0);
     yyjson_mut_obj_add_uint(doc, root, "manualFanSpeed", nvs_config_get_u16(NVS_CONFIG_MANUAL_FAN_SPEED));
     yyjson_mut_obj_add_uint(doc, root, "minFanSpeed", nvs_config_get_u16(NVS_CONFIG_MIN_FAN_SPEED));

@@ -1,6 +1,7 @@
 #include "bwg_stop.h"
 
 #include "bwg_mining.h"
+#include "display_heartbeat.h"
 
 #include <stdatomic.h>
 
@@ -76,6 +77,7 @@ static void prove_cooling(GlobalState *GLOBAL_STATE)
         };
         power->chip_temp_avg = sample.chip_celsius;
         power->vr_temp = sample.regulator_celsius;
+        heartbeat_note_power(HEARTBEAT_POLL_MS);
         cool_readings = bwg_cool_streak_next(cool_readings, has_limits && bwg_limits_cooling_proven(&limits, &sample));
         if (bwg_cool_streak_proves_cooling(cool_readings)) {
             ESP_LOGI(TAG, "Cooling proven after %lu ms", (unsigned long)elapsed_ms);
@@ -90,6 +92,7 @@ static void prove_cooling(GlobalState *GLOBAL_STATE)
 
 void bwg_stop_ordered(GlobalState *GLOBAL_STATE)
 {
+    heartbeat_note_power(HEARTBEAT_TRANSITION_MS);
     ESP_LOGI(TAG, "Stopping mining");
     enter(BWG_STOP_STAGE_STOP_DISPATCH);
 

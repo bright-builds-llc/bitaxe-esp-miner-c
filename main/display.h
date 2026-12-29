@@ -25,6 +25,20 @@ typedef struct DisplayConfig {
     uint16_t v_res;
 } DisplayConfig;
 
+/** Whether the active display supports short writes for animated overlays. */
+static inline bool display_supports_partial(const DisplayConfig *config)
+{
+    switch (config->display) {
+        case ST7789_I80: return true;
+        case SSD1306:
+        case SSD1309:
+        case SH1107:
+            return config->h_res && config->v_res && config->v_res % 8 == 0 &&
+                   config->h_res <= 128 && config->v_res <= 128;
+        default: return false;
+    }
+}
+
 static const DisplayConfig display_configs[] = {
     { .name = "NONE",             .display = NONE,                                },
     { .name = DEFAULT_DISPLAY,    .display = SSD1306, .h_res = 128, .v_res = 32,  },

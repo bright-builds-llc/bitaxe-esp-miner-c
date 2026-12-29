@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "unity.h"
+#include "heartbeat_render.h"
 #include "lvgl.h"
 #include "esp_lvgl_port.h"
 #include "esp_timer.h"
@@ -47,6 +48,9 @@ static char * headless_get_string(NvsConfigKey key)
 
 static uint16_t headless_get_u16(NvsConfigKey key)
 {
+    if (key == NVS_CONFIG_DISPLAY_HEARTBEAT) return 1;
+    if (key == NVS_CONFIG_HEARTBEAT_FPS) return 0;
+    if (key == NVS_CONFIG_HEARTBEAT_SPEED) return 1;
     TEST_ASSERT_EQUAL(NVS_CONFIG_ROTATION, key);
     return 0;
 }
@@ -203,6 +207,9 @@ const lv_font_t ui_font_AngelWish40 = {0};
 #define get_wifi_current_rssi headless_get_rssi
 #define POOL_get_active_session headless_active_session
 #define TAG headless_screen_tag
+#define esp_timer_get_time headless_get_time
+#include "../../main/display_heartbeat.c"
+#undef esp_timer_get_time
 #include "../../main/screen.c"
 #undef TAG
 #undef POOL_get_active_session
@@ -346,4 +353,275 @@ TEST_CASE("BOOT unlock works before screen startup acquires the LVGL lock", "[ot
     TEST_ASSERT_EQUAL_UINT32(120, headless_remaining_seconds());
     TEST_ASSERT_EQUAL_INT(delays_ms[SCR_STATS], current_screen_delay_ms);
     end_fixture();
+}
+
+TEST_CASE("heartbeat waits for both controls and flags a missing startup", "[heartbeat]")
+{
+    // Arrange
+    const int64_t startup_due = 15000000;
+
+    // Act and assert
+    TEST_ASSERT_EQUAL(WAITING, health_at(1, startup_due, 0, 0));
+    TEST_ASSERT_EQUAL(WAITING, health_at(1, startup_due, 2, 0));
+    TEST_ASSERT_EQUAL(OVERDUE, health_at(startup_due, startup_due, 0, startup_due + 1));
+}
+
+TEST_CASE("paused heartbeat warns on either stalled control and recovers", "[heartbeat]")
+{
+    // Arrange
+    start_fixture(DEFAULT_DISPLAY, DISPLAY_WORKS);
+    TEST_ASSERT_EQUAL(ESP_OK, screen_start(&fixture));
+    fixture.SYSTEM_MODULE.mining_paused = true;
+    fixture.SYSTEM_MODULE.is_connected = true;
+    fixture.SYSTEM_MODULE.pools[0].url = "test";
+    lv_label_set_text(connection_wifi_status_label, "");
+    lv_screen_load(screens[SCR_STATS]);
+    heartbeat_note_fan();
+    heartbeat_note_power(HEARTBEAT_POLL_MS);
+
+    // Act and assert
+    screen_update_cb(NULL);
+    TEST_ASSERT_FALSE(lv_obj_has_flag(indicator, LV_OBJ_FLAG_HIDDEN));
+    TEST_ASSERT_EQUAL_STRING("▐▐", lv_label_get_text(notification_label));
+    int ink = rendered_pause_ink(notification_label);
+    lv_screen_load(screens[SCR_STATS]);
+    TEST_ASSERT_EQUAL_PTR(animated, frame);
+    TEST_ASSERT_EQUAL_UINT32(33, period_ms);
+    headless_time_us += 3000000;
+    heartbeat_note_fan();
+    screen_update_cb(NULL);
+    TEST_ASSERT_EQUAL_PTR(warning, frame);
+    headless_time_us += 3000000;
+    heartbeat_note_power(HEARTBEAT_POLL_MS);
+    screen_update_cb(NULL);
+    TEST_ASSERT_EQUAL_PTR(warning, frame);
+    heartbeat_note_fan();
+    screen_update_cb(NULL);
+    TEST_ASSERT_EQUAL_PTR(animated, frame);
+    end_fixture();
+    TEST_ASSERT_EQUAL_INT(48, ink);
+}
+
+TEST_CASE("power ramps and cooling have bounded grace", "[heartbeat]")
+{
+    // Arrange
+    headless_time_us = 0;
+    heartbeat_note_power(HEARTBEAT_TRANSITION_MS);
+
+    // Act and assert
+    TEST_ASSERT_EQUAL(HEALTHY, health_at(25000000, 0, power_due_us, 31000000));
+    TEST_ASSERT_EQUAL(OVERDUE, health_at(30000000, 0, power_due_us, 31000000));
+    heartbeat_note_power(HEARTBEAT_COOLING_MS);
+    TEST_ASSERT_EQUAL(HEALTHY, health_at(5000000, 0, power_due_us, 9000000));
+    TEST_ASSERT_EQUAL(OVERDUE, health_at(8000000, 0, power_due_us, 9000000));
+}
+
+TEST_CASE("sleep, self-test and Off suppress the heartbeat even during a warning", "[heartbeat]")
+{
+    // Arrange
+    start_fixture(DEFAULT_DISPLAY, DISPLAY_WORKS);
+    TEST_ASSERT_EQUAL(ESP_OK, screen_start(&fixture));
+    headless_time_us = 60000000;
+
+    // Act and assert
+    heartbeat_update(HEARTBEAT_SPINNER, true, false, 0);
+    TEST_ASSERT_EQUAL_PTR(warning, frame);
+    heartbeat_update(HEARTBEAT_SPINNER, false, false, 0);
+    TEST_ASSERT_TRUE(lv_obj_has_flag(indicator, LV_OBJ_FLAG_HIDDEN));
+    heartbeat_update(HEARTBEAT_SPINNER, true, true, 0);
+    TEST_ASSERT_TRUE(lv_obj_has_flag(indicator, LV_OBJ_FLAG_HIDDEN));
+    heartbeat_update(HEARTBEAT_OFF, true, false, 0);
+    TEST_ASSERT_TRUE(lv_obj_has_flag(indicator, LV_OBJ_FLAG_HIDDEN));
+    TEST_ASSERT_TRUE(lv_timer_get_paused(animation_timer));
+    heartbeat_update(HEARTBEAT_PULSE, true, false, 0);
+    TEST_ASSERT_FALSE(lv_obj_has_flag(indicator, LV_OBJ_FLAG_HIDDEN));
+    end_fixture();
+}
+
+static uint8_t rendered_corner[8];
+
+static void capture_heartbeat(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
+{
+    // I1 buffers have an eight-byte palette, followed by 16 bytes per row.
+    for (int y = 0; y < 8; ++y) {
+        rendered_corner[y] = ~pixels[8 + 16 * y + 15];
+    }
+    lv_display_flush_ready(display);
+}
+
+TEST_CASE("all heartbeat styles animate in a real monochrome LVGL frame", "[heartbeat]")
+{
+    // Arrange
+    static uint8_t buffer[8 + 32 * 16] __attribute__((aligned(4)));
+    lv_init();
+    lv_display_t *display = lv_display_create(128, 32);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_I1);
+    lv_display_set_buffers(display, buffer, NULL, sizeof(buffer), LV_DISPLAY_RENDER_MODE_FULL);
+    lv_display_set_flush_cb(display, capture_heartbeat);
+    lv_obj_set_style_bg_color(lv_screen_active(), lv_color_white(), 0);
+    headless_time_us = 0;
+    heartbeat_create();
+    heartbeat_set_timing(0, HEARTBEAT_NORMAL, true);
+
+    // Act and assert
+    const uint8_t blank[8] = {0};
+    for (unsigned style = HEARTBEAT_SPINNER; style <= HEARTBEAT_LAST; ++style) {
+        uint8_t previous[8] = {0};
+        heartbeat_note_fan();
+        heartbeat_note_power(HEARTBEAT_POLL_MS);
+        for (int step = 0; step < 4; ++step) {
+            heartbeat_update(style, true, false, 0);
+            lv_timer_handler();
+            lv_refr_now(display);
+            TEST_ASSERT_NOT_EQUAL(0, memcmp(blank, rendered_corner, 8));
+            TEST_ASSERT_NOT_EQUAL(0, memcmp(previous, rendered_corner, 8));
+            TEST_ASSERT_EQUAL_UINT8_ARRAY(frame, rendered_corner, 8);
+            memcpy(previous, rendered_corner, 8);
+            headless_time_us += 400000;
+            lv_tick_inc(400);
+        }
+    }
+    // The animation timer must change pixels between two 500 ms health checks.
+    heartbeat_update(HEARTBEAT_SPINNER, true, false, 0);
+    glyph_t initial;
+    memcpy(initial, frame, sizeof(initial));
+    lv_tick_inc(132);
+    headless_time_us += 132000;
+    lv_timer_handler();
+    TEST_ASSERT_NOT_EQUAL(0, memcmp(frame, initial, sizeof(initial)));
+    heartbeat_update(HEARTBEAT_SPINNER, true, false, 34);
+    lv_refr_now(display);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(blank, rendered_corner, 8);
+    heartbeat_update(HEARTBEAT_SPINNER, true, false, 0);
+    lv_refr_now(display);
+    heartbeat_update(HEARTBEAT_OFF, true, false, 0);
+    lv_refr_now(display);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(blank, rendered_corner, 8);
+    lv_deinit();
+}
+
+TEST_CASE("compact setup keeps the heartbeat between Wi-Fi text and the QR code", "[heartbeat]")
+{
+    // Arrange
+    start_fixture(DEFAULT_DISPLAY, DISPLAY_WORKS);
+    TEST_ASSERT_EQUAL(ESP_OK, screen_start(&fixture));
+    lv_screen_load(screens[SCR_CONNECTION]);
+
+    // Act
+    screen_update_cb(NULL);
+    lv_obj_update_layout(screens[SCR_CONNECTION]);
+    lv_obj_update_layout(lv_layer_top());
+    lv_area_t text, beat, qr;
+    lv_obj_get_coords(lv_obj_get_child(screens[SCR_CONNECTION], 0), &text);
+    lv_obj_get_coords(indicator, &beat);
+    lv_obj_get_coords(lv_obj_get_child(screens[SCR_CONNECTION], 1), &qr);
+    end_fixture();
+
+    // Assert
+    TEST_ASSERT_LESS_THAN_INT(beat.x1, text.x2);
+    TEST_ASSERT_LESS_THAN_INT(qr.x1, beat.x2);
+}
+
+TEST_CASE("large displays use a double-size heartbeat", "[heartbeat]")
+{
+    // Arrange
+    lv_init();
+    lv_display_create(320, 170);
+    heartbeat_create();
+
+    // Act
+    int32_t gap = heartbeat_update(HEARTBEAT_BREATHING, true, false, 0);
+    lv_obj_update_layout(lv_layer_top());
+    lv_area_t beat;
+    lv_obj_get_coords(indicator, &beat);
+    lv_deinit();
+
+    // Assert
+    TEST_ASSERT_EQUAL_INT(16, lv_area_get_width(&beat));
+    TEST_ASSERT_EQUAL_INT(16, lv_area_get_height(&beat));
+    TEST_ASSERT_EQUAL_INT(17, gap);
+    TEST_ASSERT_EQUAL_INT(319, beat.x2);
+}
+
+TEST_CASE("heartbeat cadence follows the display and explicit overrides", "[heartbeat]")
+{
+    // Arrange
+    lv_init();
+    lv_display_create(128, 32);
+    heartbeat_create();
+
+    // Act and assert
+    heartbeat_set_timing(0, HEARTBEAT_NORMAL, false);
+    TEST_ASSERT_EQUAL_UINT32(100, period_ms);
+    heartbeat_set_timing(0, HEARTBEAT_NORMAL, true);
+    TEST_ASSERT_EQUAL_UINT32(33, period_ms);
+    const uint16_t rates[] = {2, 5, 10, 15, 20, 30};
+    for (size_t i = 0; i < sizeof(rates) / sizeof(rates[0]); i++) {
+        TEST_ASSERT_TRUE(heartbeat_valid_fps(rates[i]));
+        heartbeat_set_timing(rates[i], HEARTBEAT_NORMAL, true);
+        TEST_ASSERT_EQUAL_UINT32(1000 / rates[i], period_ms);
+        TEST_ASSERT_EQUAL_UINT32(1600000, cycle_us);
+    }
+    TEST_ASSERT_FALSE(heartbeat_valid_fps(-1));
+    TEST_ASSERT_FALSE(heartbeat_valid_fps(25));
+    TEST_ASSERT_FALSE(heartbeat_valid_fps(31));
+    heartbeat_set_timing(30, HEARTBEAT_SLOW, true);
+    TEST_ASSERT_EQUAL_UINT32(2400000, cycle_us);
+    heartbeat_set_timing(30, HEARTBEAT_FAST, true);
+    TEST_ASSERT_EQUAL_UINT32(1000000, cycle_us);
+    TEST_ASSERT_EQUAL_UINT32(33, period_ms);
+    lv_deinit();
+}
+
+TEST_CASE("rate changes preserve elapsed motion and a stalled screen loop freezes it", "[heartbeat]")
+{
+    // Arrange
+    lv_init();
+    lv_display_create(128, 32);
+    headless_time_us = 0;
+    heartbeat_create();
+    heartbeat_note_fan();
+    heartbeat_note_power(HEARTBEAT_POLL_MS);
+    heartbeat_set_timing(2, HEARTBEAT_NORMAL, true);
+    heartbeat_update(HEARTBEAT_SPINNER, true, false, 0);
+
+    // Act
+    headless_time_us = 500000;
+    animate(animation_timer);
+    glyph_t before;
+    memcpy(before, frame, sizeof(before));
+    heartbeat_set_timing(30, HEARTBEAT_NORMAL, true);
+    animate(animation_timer);
+
+    // Assert
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(before, frame, 8);
+    headless_time_us += 600000;
+    animate(animation_timer);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(before, frame, 8);
+    lv_deinit();
+}
+
+TEST_CASE("warning changes polarity every half second regardless of animation preferences", "[heartbeat]")
+{
+    // Arrange
+    lv_init();
+    lv_display_create(128, 32);
+    headless_time_us = 60000000;
+    heartbeat_create();
+    heartbeat_note_power(HEARTBEAT_POLL_MS);
+    headless_time_us += 4000000;
+
+    // Act and assert
+    for (int speed = HEARTBEAT_SLOW; speed <= HEARTBEAT_FAST; ++speed) {
+        heartbeat_set_timing(speed ? 30 : 2, speed, true);
+        heartbeat_update(HEARTBEAT_PULSE, true, false, 0);
+        TEST_ASSERT_EQUAL_PTR(warning, frame);
+        TEST_ASSERT_TRUE(lv_timer_get_paused(animation_timer));
+        TEST_ASSERT_FALSE(warning_inverted);
+        headless_time_us += 500000;
+        heartbeat_update(HEARTBEAT_PULSE, true, false, 0);
+        TEST_ASSERT_TRUE(warning_inverted);
+        headless_time_us += 500000;
+    }
+    lv_deinit();
 }

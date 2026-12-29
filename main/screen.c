@@ -10,6 +10,7 @@
 #include "screen.h"
 #include "nvs_config.h"
 #include "display.h"
+#include "display_heartbeat.h"
 #include "connect.h"
 #include "esp_timer.h"
 
@@ -539,8 +540,9 @@ static void scr_create_overlay()
 
     notification_label = lv_label_create(lv_layer_top());
     lv_label_set_text(notification_label, "");
-    lv_obj_set_style_text_color(notification_label, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_text_color(notification_label, lv_obj_get_style_text_color(screens[SCR_STATS], LV_PART_MAIN), LV_PART_MAIN);
     lv_obj_align(notification_label, LV_ALIGN_TOP_RIGHT, 0, 0);
+    heartbeat_create();
 }
 
 static bool screen_show(screen_t screen)
@@ -700,6 +702,18 @@ static void screen_update_cb(lv_timer_t * timer)
 
     display_on(enable_display);
 
+    uint16_t style = nvs_config_get_u16(NVS_CONFIG_DISPLAY_HEARTBEAT);
+    heartbeat_set_timing(nvs_config_get_u16(NVS_CONFIG_HEARTBEAT_FPS), nvs_config_get_u16(NVS_CONFIG_HEARTBEAT_SPEED),
+                         display_supports_partial(&GLOBAL_STATE->DISPLAY_CONFIG));
+    // On a 32-pixel-high OLED the setup QR code fills the right edge.
+    bool compact_setup = LV_VER_RES == 32 && (current_screen == SCR_WELCOME || current_screen == SCR_CONNECTION);
+    int32_t gap = heartbeat_update(style, enable_display, GLOBAL_STATE->SELF_TEST_MODULE.is_active, compact_setup ? 34 : 0);
+    lv_obj_set_x(notification_label, -gap);
+    lv_obj_set_flag(notification_label, LV_OBJ_FLAG_HIDDEN, compact_setup && gap > 0);
+    if (compact_setup && lv_obj_get_style_pad_column(screens[current_screen], LV_PART_MAIN) != 2 + gap) {
+        lv_obj_set_style_pad_column(screens[current_screen], 2 + gap, LV_PART_MAIN);
+    }
+
     if (GLOBAL_STATE->SELF_TEST_MODULE.is_active) {
         SelfTestModule * self_test = &GLOBAL_STATE->SELF_TEST_MODULE;
         
@@ -718,7 +732,8 @@ static void screen_update_cb(lv_timer_t * timer)
         lv_obj_set_flag(identify_image, LV_OBJ_FLAG_HIDDEN, !is_identify_mode);
         lv_obj_set_style_bg_opa(lv_layer_top(), is_identify_mode ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_style_bg_color(lv_layer_top(), is_identify_mode ? lv_color_black() : lv_color_white(), LV_STATE_DEFAULT);
-        lv_obj_set_style_text_color(notification_label, is_identify_mode ? lv_color_white() : lv_color_black(), LV_PART_MAIN);
+        lv_obj_set_style_text_color(notification_label, is_identify_mode ? lv_color_white() :
+                                    lv_obj_get_style_text_color(screens[SCR_STATS], LV_PART_MAIN), LV_PART_MAIN);
     }
 
     if (module->is_firmware_update) {

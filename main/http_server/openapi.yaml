@@ -255,6 +255,21 @@ components:
           type: string
           description: Lowercase hex SHA-256 of the running image, comparable to the release esp-miner.bin checksum
 
+    HeartbeatFps:
+      type: integer
+      description: Target animation frames per second (0 selects 30 for partial displays and 10 otherwise)
+      enum: [0, 2, 5, 10, 15, 20, 30]
+      default: 0
+    HeartbeatSpeed:
+      type: integer
+      description: Animation speed (0 slow, 1 normal, 2 fast)
+      enum: [0, 1, 2]
+      default: 1
+    DisplayHeartbeat:
+      type: integer
+      description: System heartbeat style (0 off, 1 rotating spinner, 2 breathing dot, 3 traveling dot, 4 pixel heartbeat, 5 wave, 6 spiral, 7 barred spiral galaxy)
+      enum: [0, 1, 2, 3, 4, 5, 6, 7]
+      default: 1
     SystemInfo:
       type: object
       required:
@@ -356,6 +371,9 @@ components:
         - wifiStatus
         - wifiRSSI
         - displayTimeout
+        - displayHeartbeat
+        - heartbeatFps
+        - heartbeatSpeed
         - statsFrequency
         - blockHeight
         - scriptsig
@@ -736,6 +754,12 @@ components:
         displayTimeout:
           type: number
           description: Turn off display after timeout
+        displayHeartbeat:
+          $ref: '#/components/schemas/DisplayHeartbeat'
+        heartbeatFps:
+          $ref: '#/components/schemas/HeartbeatFps'
+        heartbeatSpeed:
+          $ref: '#/components/schemas/HeartbeatSpeed'
         statsFrequency:
           type: number
           description: Statistics frequency in seconds
@@ -1149,6 +1173,12 @@ components:
           maximum: 100
           examples:
             - 66
+        displayHeartbeat:
+          $ref: '#/components/schemas/DisplayHeartbeat'
+        heartbeatFps:
+          $ref: '#/components/schemas/HeartbeatFps'
+        heartbeatSpeed:
+          $ref: '#/components/schemas/HeartbeatSpeed'
         displayTimeout:
           type: integer
           description: Set display timeout time in minutes (-1=display on, 0=display off)

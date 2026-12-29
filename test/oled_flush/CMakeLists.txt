@@ -12,3 +12,8 @@ foreach(scenario success missing intermittent)
     add_test(NAME oled_${scenario} COMMAND oled_flush ${scenario})
     set_tests_properties(oled_${scenario} PROPERTIES TIMEOUT 3)
 endforeach()
+
+add_executable(oled_changes test_changes.c)
+target_include_directories(oled_changes PRIVATE ../../main)
+target_link_libraries(oled_changes PRIVATE m)
+add_test(NAME oled_changed_pages COMMAND oled_changes)

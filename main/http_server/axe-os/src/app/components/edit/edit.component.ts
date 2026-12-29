@@ -14,6 +14,7 @@ import { SelectOption } from '../../models/select-option.model';
 import { TooltipDirective } from '../../directives/tooltip.directive';
 import { CheckboxComponent } from '../checkbox/checkbox.component';
 import { SliderComponent } from '../slider/slider.component';
+import type { DisplayHeartbeat, HeartbeatFps, HeartbeatSpeed } from 'src/app/generated/models';
 
 const DISPLAY_TIMEOUT_STEPS = [0, 1, 2, 5, 15, 30, 60, 60 * 2, 60 * 4, 60* 8, -1];
 const STATS_FREQUENCY_STEPS = [0, 1, 2, 5, 10, 30, 60, 60 * 2, 60 * 6, 60 * 14, 60 * 28, 60 * 60];
@@ -55,6 +56,22 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
 
   public displays = ["NONE", "SSD1306 (128x32)", "SSD1309 (128x64)", "SH1107 (64x128)", "SH1107 (128x128)"];
   public rotations = [0, 90, 180, 270];
+  public readonly heartbeatRates: HeartbeatFps[] = [0, 2, 5, 10, 15, 20, 30];
+  public readonly heartbeatSpeeds: SelectOption<HeartbeatSpeed>[] = [
+    { name: 'Slow', value: 0 },
+    { name: 'Normal', value: 1 },
+    { name: 'Fast', value: 2 }
+  ];
+  public readonly heartbeatOptions: SelectOption<DisplayHeartbeat>[] = [
+    { name: 'Rotating spinner', value: 1 },
+    { name: 'Breathing dot', value: 2 },
+    { name: 'Traveling dot', value: 3 },
+    { name: 'Pixel heartbeat', value: 4 },
+    { name: 'Wave', value: 5 },
+    { name: 'Spiral', value: 6 },
+    { name: 'Barred spiral galaxy', value: 7 },
+    { name: 'Off', value: 0 }
+  ];
   public displayTimeoutControl: FormControl;
   public statsFrequencyControl: FormControl;
   public statsLimit: number = 720;
@@ -173,6 +190,9 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
           display: [info.display, [Validators.required]],
           rotation: [info.rotation, [Validators.required]],
           invertscreen: [info.invertscreen == 1],
+          displayHeartbeat: [info.displayHeartbeat],
+          heartbeatFps: [info.heartbeatFps],
+          heartbeatSpeed: [info.heartbeatSpeed],
           displayTimeout: [info.displayTimeout, [
             Validators.required,
             Validators.min(-1),
@@ -247,6 +267,10 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
 
   public updateSystem() {
     const form = this.form.getRawValue();
+    // A swarm can include older miners without this setting.
+    for (const key of ['displayHeartbeat', 'heartbeatFps', 'heartbeatSpeed']) {
+      if (form[key] == null) delete form[key];
+    }
 
     if (form.stratumPassword === '*****') {
       delete form.stratumPassword;
@@ -376,6 +400,9 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
   get noRestartFields(): string[] {
     return [
       'displayTimeout',
+      'displayHeartbeat',
+      'heartbeatFps',
+      'heartbeatSpeed',
       'coreVoltage',
       'frequency',
       'autofanspeed',

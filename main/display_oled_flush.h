@@ -5,7 +5,7 @@
 
 static inline void oled_wait_for_flush(lv_display_t *display)
 {
-    // The blocking I2C write already returned. On error there is no completion interrupt to wait for.
+    // The blocking I2C write already returned. Skipped frames and errors have no completion interrupt.
     (void)display;
 }
 

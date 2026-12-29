@@ -1,6 +1,9 @@
 #include <string.h>
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
+#include "esp_lcd_panel_interface.h"
+#include "esp_timer.h"
+#include "oled_changes.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_check.h"
@@ -20,6 +23,36 @@
 #define LCD_PARAM_BITS                       8
 
 static const char * TAG = "display_oled";
+
+// Only one OLED is registered. Keep rotation, power and lifetime on the real
+// panel. Intercept only the synchronous write after the port's I1 conversion.
+static esp_lcd_panel_handle_t physical_panel;
+static DisplayConfig panel_config_cached;
+static oled_history_t history;
+static int64_t retry_after_us;
+
+static esp_err_t draw_changes(esp_lcd_panel_t *panel, int x1, int y1, int x2, int y2, const void *data)
+{
+    const int width = panel_config_cached.h_res;
+    const int height = panel_config_cached.v_res;
+    lv_display_rotation_t rotation = lv_display_get_rotation(NULL);
+    bool swap = rotation == LV_DISPLAY_ROTATION_90 || rotation == LV_DISPLAY_ROTATION_270;
+    if (x1 || y1 || x2 != (swap ? height : width) || y2 != (swap ? width : height)) {
+        history.valid = false;
+        return esp_lcd_panel_draw_bitmap(physical_panel, x1, y1, x2, y2, data);
+    }
+    // A failing bus must not be retried at animation rate. Skipped frames and
+    // errors use the same blocking flush wait hook as a lost completion.
+    if (esp_timer_get_time() < retry_after_us) return ESP_ERR_TIMEOUT;
+    oled_window_t area = oled_changes(&history, data, width, height, panel_config_cached.display == SH1107, swap);
+    if (!area.data) return ESP_OK;
+    esp_err_t result = esp_lcd_panel_draw_bitmap(physical_panel, area.x1, area.y1, area.x2, area.y2, area.data);
+    oled_record_write(&history, data, width * height / 8, result == ESP_OK);
+    if (result != ESP_OK) retry_after_us = esp_timer_get_time() + 500000;
+    return result;
+}
+
+static esp_lcd_panel_t changed_panel = {.draw_bitmap = draw_changes};
 
 static lv_theme_t oled_theme;
 static lv_style_t oled_scr_style;
@@ -122,6 +155,12 @@ static esp_err_t oled_init_panel(GlobalState * GLOBAL_STATE,
     memset(out_disp_cfg, 0, sizeof(lvgl_port_display_cfg_t));
     out_disp_cfg->io_handle = io_handle;
     out_disp_cfg->panel_handle = panel_handle;
+    if (display_supports_partial(&GLOBAL_STATE->DISPLAY_CONFIG)) {
+        panel_config_cached = GLOBAL_STATE->DISPLAY_CONFIG;
+        physical_panel = panel_handle;
+        out_disp_cfg->control_handle = panel_handle;
+        out_disp_cfg->panel_handle = &changed_panel;
+    }
     out_disp_cfg->buffer_size = GLOBAL_STATE->DISPLAY_CONFIG.h_res * GLOBAL_STATE->DISPLAY_CONFIG.v_res;
     out_disp_cfg->double_buffer = true;
     out_disp_cfg->hres = GLOBAL_STATE->DISPLAY_CONFIG.h_res;
@@ -156,6 +195,8 @@ static bool oled_driver_probe(GlobalState * state)
 
 static esp_err_t oled_set_power(bool enable, esp_lcd_panel_handle_t panel)
 {
+    history.valid = false;
+    retry_after_us = 0;
     return esp_lcd_panel_disp_on_off(panel, enable);
 }
 

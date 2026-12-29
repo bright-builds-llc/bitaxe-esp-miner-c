@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "display.h"
+#include "display_heartbeat.h"
 #include "theme_api.h"
 #include "scoreboard.h"
 #include "cJSON.h"
@@ -74,6 +75,9 @@ static Settings settings[NVS_CONFIG_COUNT] = {
     [NVS_CONFIG_INVERT_SCREEN]                         = {.nvs_key_name = "invertscreen",    .type = TYPE_BOOL,                                                                         .rest_name = "invertscreen",                       .min = 0,  .max = 1},
     [NVS_CONFIG_DISPLAY_OFFSET]                        = {.nvs_key_name = "displayOffset",   .type = TYPE_U16,                                                                          .rest_name = "displayOffset",                      .min = 0,  .max = UINT8_MAX},
     [NVS_CONFIG_DISPLAY_TIMEOUT]                       = {.nvs_key_name = "displayTimeout",  .type = TYPE_I32,   .default_value = {.i32 = -1},                                          .rest_name = "displayTimeout",                     .min = -1, .max = UINT16_MAX},
+    [NVS_CONFIG_DISPLAY_HEARTBEAT]                     = {.nvs_key_name = "displayBeat",     .type = TYPE_U16,   .default_value = {.u16 = HEARTBEAT_DEFAULT},                           .rest_name = "displayHeartbeat",                   .min = HEARTBEAT_OFF, .max = HEARTBEAT_LAST},
+    [NVS_CONFIG_HEARTBEAT_FPS]                         = {.nvs_key_name = "beatFps",         .type = TYPE_U16,   .default_value = {.u16 = 0},                                           .rest_name = "heartbeatFps",                       .min = 0, .max = 30},
+    [NVS_CONFIG_HEARTBEAT_SPEED]                       = {.nvs_key_name = "beatSpeed",       .type = TYPE_U16,   .default_value = {.u16 = HEARTBEAT_NORMAL},                            .rest_name = "heartbeatSpeed",                     .min = HEARTBEAT_SLOW, .max = HEARTBEAT_FAST},
 
     [NVS_CONFIG_AUTO_FAN_SPEED]                        = {.nvs_key_name = "autofanspeed",    .type = TYPE_BOOL,  .default_value = {.b   = true},                                        .rest_name = "autofanspeed",                       .min = 0,  .max = 1},
     [NVS_CONFIG_MANUAL_FAN_SPEED]                      = {.nvs_key_name = "manualfanspeed",  .type = TYPE_U16,   .default_value = {.u16 = 100},                                         .rest_name = "manualFanSpeed",                     .min = 0,  .max = 100},

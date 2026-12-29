@@ -126,6 +126,43 @@
           </app-dropdown>
         </div>
       </div>
+      @if (form.controls['displayHeartbeat'].value != null && form.controls['display'].value !== 'NONE') {
+        <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
+          <label for="displayHeartbeat" class="w-full md:w-2/12 font-medium">System heartbeat</label>
+          <div class="w-full md:w-10/12">
+            <select id="displayHeartbeat" class="input-text w-full" formControlName="displayHeartbeat"
+                    aria-describedby="heartbeatHelp">
+              @for (option of heartbeatOptions; track option.value) {
+                <option [ngValue]="option.value">{{ option.name }}</option>
+              }
+            </select>
+            @if (form.controls['displayHeartbeat'].value !== 0 && form.controls['heartbeatFps'].value != null &&
+                 form.controls['heartbeatSpeed'].value != null) {
+              <div class="grid grid-cols-1 sm:grid-cols-2 mt-3 gap-3">
+                <label for="heartbeatFps">Refresh rate
+                  <select id="heartbeatFps" class="input-text mt-1" formControlName="heartbeatFps">
+                    @for (fps of heartbeatRates; track fps) {
+                      <option [ngValue]="fps">{{ fps === 0 ? 'Automatic' : fps + ' FPS' }}</option>
+                    }
+                  </select>
+                </label>
+                <label for="heartbeatSpeed">Animation speed
+                  <select id="heartbeatSpeed" class="input-text mt-1" formControlName="heartbeatSpeed">
+                    @for (speed of heartbeatSpeeds; track speed.value) {
+                      <option [ngValue]="speed.value">{{ speed.name }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+              <small class="block mt-1">Automatic targets 30 FPS on displays with partial updates and 10 FPS otherwise.</small>
+            }
+            <small id="heartbeatHelp" class="block mt-1">
+              Moves while the power and fan controls respond, even when mining is paused.
+              A flashing ! means a control loop is overdue.
+            </small>
+          </div>
+        </div>
+      }
       <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
         <label class="w-full md:w-2/12 hidden md:flex font-medium">
           Sleep

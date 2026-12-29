@@ -29,6 +29,7 @@
 #include "yyjson_utils.h"
 #include "global_state.h"
 #include "nvs_config.h"
+#include "display_heartbeat.h"
 #include "ota_security.h"
 #include "system.h"
 #include "firmware_checksum.h"
@@ -912,6 +913,13 @@ bool check_settings_and_update(const cJSON * const root, char **redirect_url, Gl
             case TYPE_I32: {
                 if (!cJSON_IsNumber(item)) {
                     ESP_LOGW(TAG, "Invalid type for '%s', expected number", setting->rest_name);                            
+                    result = false;
+                } else if ((key == NVS_CONFIG_DISPLAY_HEARTBEAT || key == NVS_CONFIG_HEARTBEAT_SPEED ||
+                            key == NVS_CONFIG_HEARTBEAT_FPS) && item->valuedouble != item->valueint) {
+                    ESP_LOGW(TAG, "Expected an integer for '%s'", setting->rest_name);
+                    result = false;
+                } else if (key == NVS_CONFIG_HEARTBEAT_FPS && !heartbeat_valid_fps(item->valueint)) {
+                    ESP_LOGW(TAG, "Unsupported heartbeat refresh rate");
                     result = false;
                 } else if ((item->valueint < setting->min) || (item->valueint > setting->max)) {
                     ESP_LOGW(TAG, "Value '%d' for '%s' is out of range", item->valueint, setting->rest_name);

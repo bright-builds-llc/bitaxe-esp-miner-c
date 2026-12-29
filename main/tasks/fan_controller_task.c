@@ -9,6 +9,7 @@
 #include "thermal.h"
 #include "PID.h"
 #include "bwg_stop.h"
+#include "display_heartbeat.h"
 
 #define EPSILON 0.0001f
 #define POLL_TIME_MS 100
@@ -139,6 +140,7 @@ void FAN_CONTROLLER_task(void * pvParameters)
         power_management->fan2_rpm = Thermal_get_fan2_speed(&GLOBAL_STATE->DEVICE_CONFIG);
         bwg_stop_note_fan_sample(gate_fan_hold);
         bwg_stop_sample_while_stopping(GLOBAL_STATE);
+        heartbeat_note_fan();
 
         vTaskDelayUntil(&taskWakeTime, POLL_TIME_MS / portTICK_PERIOD_MS);
     }

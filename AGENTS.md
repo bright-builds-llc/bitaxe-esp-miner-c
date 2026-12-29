@@ -121,13 +121,18 @@ This is `bright-builds-llc/bitaxe-esp-miner-c`: upstream's firmware plus the own
 - **ESP-IDF 6.1 (2026-12-19):** follow upstream's workflows to ESP-IDF v6.1, which arrives with the merge of `9024420a`, although upstream's build instructions above still say v6.0.3. See `docs/project/upstream-merge-9024420a.md`.
 
 ### Sync Policy
+- Update [the fork feature manifest](docs/project/fork-features.md) alongside each addition, change or removal. Reconcile it against the new base after an upstream merge.
 - Put extensions in new components, such as `components/bwg_worker`, with narrow hooks in upstream files.
 - Merge `upstream/master`; history and evidence stay stable that way. Review what each merge brings in and name the checks it invalidates.
 - Send a change upstream in preference to carrying it, and follow upstream's conventions in `main/` and `components/`.
 - Use upstream's build, adding only the host test harness the fork needs.
 - List every upstream file the fork touches below, with the reason, so a merge conflict lands only in this list:
+  - `main/display.h` and `main/display_oled.c`: select partial refresh support and forward changed OLED pages while preserving driver rotation and blocking completion.
   - `AGENTS.md`: this section and the managed Bright Builds Rules block.
-  - `readme.md`: the managed Bright Builds Rules badge block.
+  - `readme.md`: the managed Bright Builds Rules badge block and fork feature manifest link.
+  - `main/screen.c`, `main/CMakeLists.txt`, `main/tasks/power_management_task.c`, `main/tasks/fan_controller_task.c`, `test/main/test_headless_boot.c`: build, drive and exercise the shared display heartbeat.
+  - `main/nvs_config.c`, `main/nvs_config.h`, `main/http_server/{http_server.c,system_api_json.c,openapi.yaml}`: persist, validate and expose the heartbeat style, target frame rate and speed.
+  - Under `main/http_server/axe-os/src/app/`, `components/edit/edit.component.{ts,html,spec.ts}`, `components/home/home.component.spec.ts` and `services/system.service.ts`: select heartbeat styles and keep mocks current.
   - `components/asic/asic_submit.c`, `components/asic/CMakeLists.txt`: refuse work once authority is revoked (`docs/project/revocation-design.md`).
   - `components/asic/frequency_transition_bmXX.c`: abandon an upward ramp once revoked, so a stop can begin within its limit.
   - `components/asic/asic_job_slot.c`: tell a V2 share attempt which job slot its work took, so its record can name the dispatch.

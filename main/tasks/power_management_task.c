@@ -22,6 +22,7 @@
 #include "bwg_mining.h"
 #include "bwg_preparation.h"
 #include "bwg_stop.h"
+#include "display_heartbeat.h"
 
 #define POLL_RATE 100
 #define MAX_TEMP 90.0
@@ -45,6 +46,7 @@ static const char * TAG = "power_management";
 
 static void mining_stop(GlobalState * GLOBAL_STATE)
 {
+    heartbeat_note_power(HEARTBEAT_TRANSITION_MS);
     ESP_LOGI(TAG, "Stopping mining");
 
     // Wind frequency down to 50 MHz before cutting power. This also updates
@@ -77,6 +79,7 @@ static void mining_stop(GlobalState * GLOBAL_STATE)
 
 static uint8_t mining_start(GlobalState * GLOBAL_STATE)
 {
+    heartbeat_note_power(HEARTBEAT_TRANSITION_MS);
     ESP_LOGI(TAG, "Starting mining");
 
     POWER_MANAGEMENT_init_frequency(GLOBAL_STATE);
@@ -202,6 +205,7 @@ void POWER_MANAGEMENT_task(void * pvParameters)
         bwg_mining_check_limits(GLOBAL_STATE);
         bwg_boot_guard_tick(GLOBAL_STATE);
         bwg_local_guard_tick(GLOBAL_STATE, is_paused);
+        heartbeat_note_power(HEARTBEAT_POLL_MS);
 
         // Read before the flags. A lease opens after clearing its pause, so a pause read too early can't end that lease.
         bool lease_was_open = bwg_revocation_snapshot().state == BWG_AUTHORITY_LEASED;
@@ -291,6 +295,7 @@ void POWER_MANAGEMENT_task(void * pvParameters)
             const int MIN_COOLING_CYCLES = 6; // Minimum 30 seconds cooling
             
             while (cooling_cycles < MIN_COOLING_CYCLES || power_management->vr_temp > TPS546_THROTTLE_TEMP - 10) {
+                heartbeat_note_power(HEARTBEAT_COOLING_MS);
                 vTaskDelay(5000 / portTICK_PERIOD_MS); // Wait 5 seconds
                 cooling_cycles++;
                 
@@ -369,6 +374,7 @@ void POWER_MANAGEMENT_task(void * pvParameters)
             power_management->frequency_value = asic_frequency;
             power_management->expected_hashrate = expected_hashrate(GLOBAL_STATE);
 
+            heartbeat_note_power(HEARTBEAT_TRANSITION_MS);
             ASIC_set_frequency(GLOBAL_STATE);
             uint8_t difficulty_power = calculate_effective_asic_difficulty(power_management->expected_hashrate);
             ASIC_set_difficulty(GLOBAL_STATE, difficulty_power);

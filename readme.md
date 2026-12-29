@@ -17,6 +17,8 @@
 
 <!-- bright-builds-rules-readme-badges:end -->
 
+See the [Bright Builds fork features](docs/project/fork-features.md) for differences from upstream, including the [system heartbeat](docs/project/fork-features.md#system-heartbeat).
+
 esp-miner is open source ESP32 firmware for the [Bitaxe](https://github.com/bitaxeorg/bitaxe)
 
 ## Community

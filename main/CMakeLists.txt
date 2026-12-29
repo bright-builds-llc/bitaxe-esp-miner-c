@@ -6,6 +6,7 @@ SRCS
     "log_buffer.c"
     "nvs_config.c"
     "display.c"
+    "display_heartbeat.c"
     "display_oled.c"
     "display_st7789.c"
     "screen.c"
