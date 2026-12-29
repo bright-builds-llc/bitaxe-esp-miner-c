@@ -17,7 +17,7 @@ typedef enum
     HEARTBEAT_LAST = HEARTBEAT_GALAXY,
 } heartbeat_style_t;
 
-#define HEARTBEAT_DEFAULT HEARTBEAT_SPINNER
+#define HEARTBEAT_DEFAULT HEARTBEAT_WAVE
 
 typedef enum
 {

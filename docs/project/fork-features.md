@@ -27,16 +27,16 @@ This manifest compares the firmware in this tree with [ESP-Miner at 9024420a](ht
 
 In AxeOS, open **Settings → Display → System heartbeat**, choose a style and save. It takes effect at the next screen update and persists across restarts. Choose **Off** to hide the indicator, including its warning. It respects display sleep. The factory self-test runs its own control sequence and suppresses the indicator.
 
-| System API `displayHeartbeat` | Style                      |
-| ----------------------------- | -------------------------- |
-| 0                             | Off                        |
-| 1                             | Rotating spinner (default) |
-| 2                             | Breathing dot              |
-| 3                             | Traveling dot              |
-| 4                             | Pixel heartbeat            |
-| 5                             | Wave                       |
-| 6                             | Spiral                     |
-| 7                             | Barred spiral galaxy       |
+| System API `displayHeartbeat` | Style                |
+| ----------------------------- | -------------------- |
+| 0                             | Off                  |
+| 1                             | Rotating spinner     |
+| 2                             | Breathing dot        |
+| 3                             | Traveling dot        |
+| 4                             | Pixel heartbeat      |
+| 5                             | Wave (default)       |
+| 6                             | Spiral               |
+| 7                             | Barred spiral galaxy |
 
 Wave travels across the tile. Spiral has one winding arm. Barred spiral galaxy draws two opposing arms joined by a rotating bar. The OLED uses bright strokes on the same background as the status text.
 

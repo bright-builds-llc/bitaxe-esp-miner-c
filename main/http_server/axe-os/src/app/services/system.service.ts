@@ -185,7 +185,7 @@ export class SystemApiService {
         rotation: 0,
         invertscreen: 0,
         displayTimeout: -1,
-        displayHeartbeat: 1 as const,
+        displayHeartbeat: 5 as const,
         heartbeatFps: 0 as const,
         heartbeatSpeed: 1 as const,
         autofanspeed: 1,

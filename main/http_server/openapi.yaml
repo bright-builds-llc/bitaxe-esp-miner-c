@@ -269,7 +269,7 @@ components:
       type: integer
       description: System heartbeat style (0 off, 1 rotating spinner, 2 breathing dot, 3 traveling dot, 4 pixel heartbeat, 5 wave, 6 spiral, 7 barred spiral galaxy)
       enum: [0, 1, 2, 3, 4, 5, 6, 7]
-      default: 1
+      default: 5
     SystemInfo:
       type: object
       required:

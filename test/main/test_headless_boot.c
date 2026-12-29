@@ -9,6 +9,7 @@
 #include "driver/gpio.h"
 #include "../../main/global_state.h"
 #include "../../main/display_driver.h"
+#include "../../main/display_heartbeat.h"
 #include "../../main/nvs_config.h"
 #include "../../main/pool.h"
 
@@ -48,7 +49,7 @@ static char * headless_get_string(NvsConfigKey key)
 
 static uint16_t headless_get_u16(NvsConfigKey key)
 {
-    if (key == NVS_CONFIG_DISPLAY_HEARTBEAT) return 1;
+    if (key == NVS_CONFIG_DISPLAY_HEARTBEAT) return HEARTBEAT_DEFAULT;
     if (key == NVS_CONFIG_HEARTBEAT_FPS) return 0;
     if (key == NVS_CONFIG_HEARTBEAT_SPEED) return 1;
     TEST_ASSERT_EQUAL(NVS_CONFIG_ROTATION, key);
@@ -385,7 +386,7 @@ TEST_CASE("paused heartbeat warns on either stalled control and recovers", "[hea
     TEST_ASSERT_EQUAL_STRING("▐▐", lv_label_get_text(notification_label));
     int ink = rendered_pause_ink(notification_label);
     lv_screen_load(screens[SCR_STATS]);
-    TEST_ASSERT_EQUAL_PTR(animated, frame);
+    TEST_ASSERT_EQUAL(HEARTBEAT_WAVE, active_style);
     TEST_ASSERT_EQUAL_UINT32(33, period_ms);
     headless_time_us += 3000000;
     heartbeat_note_fan();

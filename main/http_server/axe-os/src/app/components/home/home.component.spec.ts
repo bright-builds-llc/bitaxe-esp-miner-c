@@ -47,7 +47,7 @@ const mockSystemInfo: ISystemInfo = {
   coinbasePayoutStatus: 'unknown',
   display: 'SSD1306',
   displayTimeout: 0,
-  displayHeartbeat: 1,
+  displayHeartbeat: 5,
   heartbeatFps: 0,
   heartbeatSpeed: 1,
   errorPercentage: 0,
